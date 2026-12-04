@@ -1,0 +1,19 @@
+# Python 3.13 — buat venv: py -3.13 -m venv .venv
+# Pin dari modul praktikum
+langchain-core==1.8.4
+langgraph==1.2.24
+langgraph-cli[inmem]==0.4.43
+
+# LLM (Agent 3)
+langchain-groq==1.2.1
+pydantic==2.14.4
+
+# Model klasifikasi (Agent 2)
+scikit-learn==1.9.1
+pandas==3.1.2
+joblib==1.6.0
+
+# Config, UI, tes
+python-dotenv==1.2.4
+streamlit==1.68.0
+pytest==9.2.0

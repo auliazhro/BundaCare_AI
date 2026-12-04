@@ -57,10 +57,12 @@ Hanya memeriksa hal yang bisa dicek tanpa pengetahuan klinis:
 | --- | --- |
 | Kelengkapan | salah satu dari 5 key kosong |
 | Konsistensi jalur | `care_pathway == "rujukan_segera"` tapi `rujukan` tidak memuat kata seperti "segera", "puskesmas", "rumah sakit", "dokter", "bidan" |
-| Larangan dosis | ada pola dosis (`mg`, `ml`, `tablet`, `kapsul`, `x sehari`, `dosis`) |
+| Larangan dosis | ada pola dosis (`mg`, `tablet`, `kapsul`, `dosis`; `ml` dan `x sehari` hanya kalau berdekatan dengan kata obat/sirup/vitamin/suplemen, supaya "makan 3x sehari" atau "200 ml susu" tetap boleh) |
 | Larangan diagnosis | ada frasa diagnosis pasti seperti "Anda menderita", "didiagnosis", "pasti mengalami" |
+| Angka klinis karangan | ada angka bersatuan klinis (`mmHg`, `mmol/L`, `mg/dL`, `bpm`, `°F/°C`) atau pola tensi `140/90` yang tidak sama dengan tanda vital pasien. Ditambahkan setelah uji nyata: Groq menulis ambang ">140/90 mmHg, gula darah >11 mmol/L" yang tidak ada di input. |
 
 Output: `safety_passed`, `safety_issues` (list pesan yang jelas, dipakai Agent 3 untuk revisi), `trace`.
+Implementasi: `src/safety.py` (`find_safety_issues`), dipanggil `safety_check_node`.
 Daftar kata dan pola disimpan di `src/config.py` supaya mudah diubah, dan perlu dicek ulang manual oleh kelompok.
 
 ## 6. `report_node`
