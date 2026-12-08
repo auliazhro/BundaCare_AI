@@ -15,6 +15,11 @@ from src.config import GROQ_MAX_RETRIES, GROQ_TEMPERATURE, GROQ_TIMEOUT_SECONDS
 logger = logging.getLogger(__name__)
 
 
+def llm_enabled(config: dict | None) -> bool:
+    """Read the per-run switch graph.invoke(..., config={"configurable": {"use_llm": False}})."""
+    return bool(((config or {}).get("configurable") or {}).get("use_llm", True))
+
+
 def invoke_structured(schema: type[BaseModel], system_prompt: str, user_prompt: str) -> dict | None:
     api_key = os.getenv("GROQ_API_KEY")
     model = os.getenv("GROQ_MODEL")

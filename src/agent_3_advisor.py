@@ -9,9 +9,10 @@ TEMPLATES holds all 5 parts per pathway: Agent 5 and fallback_node reuse it.
 """
 import logging
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
-from src.llm import invoke_structured
+from src.llm import invoke_structured, llm_enabled
 from src.safety import group_issues_by_agent
 from src.state import AdvisorMode, CarePathway, MaternalState, Recommendation
 
@@ -140,21 +141,22 @@ def build_user_prompt(state: MaternalState) -> str:
     return "\n".join(lines)
 
 
-def clinical_advice(state: MaternalState) -> tuple[dict[str, str], AdvisorMode]:
+def clinical_advice(state: MaternalState, use_llm: bool = True) -> tuple[dict[str, str], AdvisorMode]:
     """Return (advice, mode); mode is "llm" or "template". Never raises."""
-    try:
-        prompt = build_user_prompt(state)
-    except Exception:  # malformed state must not crash the graph
-        logger.warning("Agent 3 gagal menyusun prompt; memakai template.", exc_info=True)
-        prompt = None
+    prompt = None
+    if use_llm:
+        try:
+            prompt = build_user_prompt(state)
+        except Exception:  # malformed state must not crash the graph
+            logger.warning("Agent 3 gagal menyusun prompt; memakai template.", exc_info=True)
     advice = invoke_structured(ClinicalOutput, SYSTEM_PROMPT, prompt) if prompt else None
     if advice:
         return advice, "llm"
     return template_clinical(state.get("care_pathway")), "template"
 
 
-def clinical_advisor_node(state: MaternalState) -> dict:
-    advice, mode = clinical_advice(state)
+def clinical_advisor_node(state: MaternalState, config: RunnableConfig | None = None) -> dict:
+    advice, mode = clinical_advice(state, use_llm=llm_enabled(config))
     return {
         "recommendation": advice,  # merged with Agent 5's parts by the state reducer
         "advisor_modes": {"clinical_advisor": mode},

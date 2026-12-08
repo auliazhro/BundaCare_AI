@@ -9,10 +9,11 @@ Its parts are merged with Agent 3's into `recommendation` by the state reducer.
 import logging
 from typing import TypedDict
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 
 from src.agent_3_advisor import VITAL_LABELS, template_recommendation
-from src.llm import invoke_structured
+from src.llm import invoke_structured, llm_enabled
 from src.safety import group_issues_by_agent
 from src.state import AdvisorMode, CarePathway, MaternalState
 
@@ -94,21 +95,22 @@ def build_user_prompt(state: MaternalState) -> str:
     return "\n".join(lines)
 
 
-def nutrition_advice(state: MaternalState) -> tuple[NutritionAdvice, AdvisorMode]:
+def nutrition_advice(state: MaternalState, use_llm: bool = True) -> tuple[NutritionAdvice, AdvisorMode]:
     """Return (advice, mode); mode is "llm" or "template". Never raises."""
-    try:
-        prompt = build_user_prompt(state)
-    except Exception:  # malformed state must not crash the graph
-        logger.warning("Agent 5 gagal menyusun prompt; memakai template.", exc_info=True)
-        prompt = None
+    prompt = None
+    if use_llm:
+        try:
+            prompt = build_user_prompt(state)
+        except Exception:  # malformed state must not crash the graph
+            logger.warning("Agent 5 gagal menyusun prompt; memakai template.", exc_info=True)
     advice = invoke_structured(NutritionOutput, SYSTEM_PROMPT, prompt) if prompt else None
     if advice:
         return advice, "llm"
     return template_nutrition(state.get("care_pathway")), "template"
 
 
-def nutrition_advisor_node(state: MaternalState) -> dict:
-    advice, mode = nutrition_advice(state)
+def nutrition_advisor_node(state: MaternalState, config: RunnableConfig | None = None) -> dict:
+    advice, mode = nutrition_advice(state, use_llm=llm_enabled(config))
     return {
         "recommendation": advice,  # merged with Agent 3's parts by the state reducer
         "advisor_modes": {"nutrition_advisor": mode},
