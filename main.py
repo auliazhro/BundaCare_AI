@@ -13,21 +13,34 @@ BASE_VITALS = {
     "HeartRate": 80,
 }
 
-# _dummy_* keys drive the Agent 2 stub; the real model ignores them.
+# Representative patient scenarios covering all 5 graph pathways using the trained Agent 2 model.
 SCENARIOS = {
     "invalid": {**BASE_VITALS, "HeartRate": 0},
-    "uncertain": {**BASE_VITALS, "_dummy_risk": "mid risk", "_dummy_confidence": 0.4},
+    "uncertain": {
+        "Age": 49,
+        "SystolicBP": 120,
+        "DiastolicBP": 90,
+        "BS": 7.2,
+        "BodyTemp": 98.0,
+        "HeartRate": 77,
+    },
     "high": {
-        **BASE_VITALS,
         "Age": 35,
         "SystolicBP": 160,
         "DiastolicBP": 100,
         "BS": 13.0,
-        "_dummy_risk": "high risk",
-        "_dummy_confidence": 0.85,
+        "BodyTemp": 98.6,
+        "HeartRate": 80,
     },
-    "mid": {**BASE_VITALS, "_dummy_risk": "mid risk"},
-    "low": {**BASE_VITALS, "_dummy_risk": "low risk", "_dummy_confidence": 0.9},
+    "mid": {
+        "Age": 23,
+        "SystolicBP": 130,
+        "DiastolicBP": 70,
+        "BS": 7.01,
+        "BodyTemp": 98.0,
+        "HeartRate": 78,
+    },
+    "low": {**BASE_VITALS},
 }
 
 

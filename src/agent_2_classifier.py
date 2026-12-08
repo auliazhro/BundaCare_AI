@@ -1,30 +1,102 @@
 """Agent 2 - risk classifier (AI service).
 
-DUMMY stub for the MVP graph (docs/agent2.md section 5). Irham replaces the body
-of classify_risk with the real model, keeping the function name and output fields.
+Loads the trained scikit-learn Pipeline from models/model.pkl (cached once)
+and predicts pregnancy risk_level + class probabilities from validated vitals.
+See docs/agent2.md section 4 for the contract.
 """
-from src.state import MaternalState, RiskLevel
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+from typing import cast
+
+import joblib
+import pandas as pd
+
+import src.config as config
+from src.state import FEATURES, MaternalState, RiskLevel
 
 
-RISK_LEVELS: tuple[RiskLevel, ...] = ("low risk", "mid risk", "high risk")
-DEFAULT_DUMMY_RISK: RiskLevel = "mid risk"
-DEFAULT_DUMMY_CONFIDENCE = 0.7
+@lru_cache(maxsize=4)
+def _load_model_artifact(model_path: str):
+    """Load and cache the trained scikit-learn Pipeline from disk."""
+    path = Path(model_path)
+    if not path.is_file():
+        return None
+    try:
+        return joblib.load(path)
+    except Exception:
+        return None
+
+
+@lru_cache(maxsize=4)
+def _load_model_metadata(model_path: str) -> dict[str, str]:
+    """Read model_name and trained_at from sibling metrics.json if available."""
+    metrics_path = Path(model_path).with_name("metrics.json")
+    if metrics_path.is_file():
+        try:
+            data = json.loads(metrics_path.read_text(encoding="utf-8"))
+            return {
+                "name": str(data.get("model_name", "unknown")),
+                "trained_at": str(data.get("trained_at", "unknown")),
+                "mode": "model",
+            }
+        except Exception:
+            pass
+    return {"name": "unknown", "trained_at": "unknown", "mode": "model"}
+
+
+def clear_model_cache() -> None:
+    """Clear cached model and metadata (useful for testing or hot-reloading)."""
+    _load_model_artifact.cache_clear()
+    _load_model_metadata.cache_clear()
+
+
+def _unavailable_response(reason: str = "Model klasifikasi tidak tersedia") -> dict:
+    return {
+        "risk_level": None,
+        "probabilities": {},
+        "confidence": 0.0,
+        "model_info": {"name": "unavailable", "mode": "unavailable"},
+        "needs_review": True,
+        "review_reason": reason,
+        "trace": ["classifier"],
+    }
 
 
 def classify_risk(state: MaternalState) -> dict:
-    # Test hooks: raw_vitals may carry _dummy_risk / _dummy_confidence to force a path.
-    raw = state.get("raw_vitals") or {}
-    risk = raw.get("_dummy_risk", DEFAULT_DUMMY_RISK)
-    if risk not in RISK_LEVELS:
-        risk = DEFAULT_DUMMY_RISK
-    confidence = float(raw.get("_dummy_confidence", DEFAULT_DUMMY_CONFIDENCE))
-    other = (1 - confidence) / (len(RISK_LEVELS) - 1)
+    """Predict maternal risk level and probabilities from Agent 1's validated vitals."""
+    model_path_str = str(config.MODEL_PATH)
+    model = _load_model_artifact(model_path_str)
+    if model is None:
+        return _unavailable_response("Model klasifikasi tidak tersedia")
+
+    vitals = state.get("vitals")
+    if not isinstance(vitals, dict) or any(feature not in vitals for feature in FEATURES):
+        return _unavailable_response("Data tanda vital tidak tersedia untuk klasifikasi")
+
+    try:
+        row = {feature: float(vitals[feature]) for feature in FEATURES}
+        features_df = pd.DataFrame([row], columns=list(FEATURES))
+        raw_probs = model.predict_proba(features_df)[0]
+        classes = [str(label) for label in model.classes_]
+        probabilities = {label: float(prob) for label, prob in zip(classes, raw_probs)}
+        best_label = max(probabilities, key=probabilities.__getitem__)
+        confidence = float(probabilities[best_label])
+    except Exception:
+        return _unavailable_response("Model klasifikasi gagal memproses data")
+
+    metadata = dict(_load_model_metadata(model_path_str))
+    if metadata["name"] == "unknown":
+        estimator = getattr(model, "steps", [("", model)])[-1][1]
+        metadata["name"] = type(estimator).__name__
 
     return {
-        "risk_level": risk,
-        "probabilities": {level: confidence if level == risk else other for level in RISK_LEVELS},
+        "risk_level": cast(RiskLevel, best_label),
+        "probabilities": probabilities,
         "confidence": confidence,
-        "model_info": {"name": "stub", "mode": "DUMMY"},
+        "model_info": metadata,
         "needs_review": False,
         "trace": ["classifier"],
     }

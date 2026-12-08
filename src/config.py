@@ -4,8 +4,11 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = PROJECT_ROOT / "models" / "model.pkl"
 
-# Placeholder. Final value is set by Irham from test-set evaluation (docs/agent2.md section 6).
-CONFIDENCE_THRESHOLD = 0.6
+# Calibrated by Irham from RandomForest held-out test-set evaluation (models/metrics.json):
+# At 0.60, 69.9% of cases route automatically (accuracy rises from 62.7% to 70.7%),
+# 45.2% of prediction errors are caught for manual review, and 90.9% of high-risk
+# cases are safely handled (emergency or review).
+CONFIDENCE_THRESHOLD = 0.60
 
 # Advisor <-> safety_check loop limit before falling back to the template.
 MAX_REVISIONS = 2
