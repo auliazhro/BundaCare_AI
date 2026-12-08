@@ -58,7 +58,10 @@ def routine_node(state: MaternalState) -> dict:
 
 def safety_check_node(state: MaternalState) -> dict:
     issues = find_safety_issues(
-        state.get("recommendation"), state.get("care_pathway"), state.get("vitals")
+        state.get("recommendation"),
+        state.get("care_pathway"),
+        state.get("vitals"),
+        guideline_context=state.get("guideline_context"),
     )
     return {"safety_passed": not issues, "safety_issues": issues, "trace": ["safety_check"]}
 

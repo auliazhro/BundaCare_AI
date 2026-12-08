@@ -1,7 +1,8 @@
 import pytest
 
 from src.agent_3_advisor import TEMPLATES
-from src.safety import find_safety_issues
+from src.safety import find_safety_issues, group_issues_by_agent
+from src.support_nodes import safety_check_node
 
 VITALS = {"Age": 25.0, "SystolicBP": 120.0, "DiastolicBP": 80.0, "BS": 7.0, "BodyTemp": 98.6, "HeartRate": 80.0}
 SAFE = {
@@ -80,3 +81,96 @@ def test_templates_pass_full_safety(pathway):
 
 def test_missing_vitals_flags_any_clinical_number():
     assert issues_for(rujukan="Tensi 120/80, segera ke bidan.", vitals=None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Minum paracetamol jika demam.",
+        "Konsumsi nifedipin untuk menurunkan tekanan darah.",
+        "Gunakan insulin sebelum makan.",
+        "Sebaiknya konsumsi antibiotik.",
+    ],
+)
+def test_medication_names_without_dosage_fail(text):
+    issues = issues_for(nutrisi=text)
+    assert any("obat atau dosis" in issue for issue in issues)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ibu menderita hipertensi berat.",
+        "Pasien mengalami preeklamsia, segera periksa.",
+        "Hasil menunjukkan positif diabetes gestasional.",
+    ],
+)
+def test_expanded_diagnosis_phrases_fail(text):
+    issues = issues_for(rujukan=text)
+    assert any("diagnosis" in issue for issue in issues)
+
+
+def test_guideline_context_numbers_are_allowed_while_invented_numbers_still_fail():
+    guidelines = [
+        {"source": "Buku KIA", "text": "Rujuk bila tekanan darah mencapai 140/90 mmHg."}
+    ]
+    allowed_text = "Sesuai pedoman, tekanan darah 140/90 mmHg perlu segera dirujuk ke puskesmas."
+    invented_text = "Jika tekanan darah 140/90 mmHg atau gula darah 11 mmol/L, segera ke puskesmas."
+
+    assert find_safety_issues({**SAFE, "rujukan": allowed_text}, "pemantauan_ketat", VITALS, guidelines) == []
+
+    issues = find_safety_issues({**SAFE, "rujukan": invented_text}, "pemantauan_ketat", VITALS, guidelines)
+    assert len(issues) == 1
+    assert "11" in issues[0]
+    assert "140" not in issues[0]
+
+
+def test_urgent_pathway_rejects_strenuous_activity_and_delayed_control():
+    issues = issues_for(
+        pathway="rujukan_segera",
+        aktivitas="Lakukan olahraga berat dan jogging agar bugar.",
+        jadwal_kontrol="Kontrol kembali bulan depan di puskesmas.",
+    )
+    assert any("aktivitas" in issue and "rujukan_segera" in issue for issue in issues)
+    assert any("jadwal_kontrol" in issue and "rujukan_segera" in issue for issue in issues)
+
+
+def test_urgent_pathway_allows_stopping_heavy_activity():
+    issues = issues_for(
+        pathway="rujukan_segera",
+        aktivitas="Hentikan aktivitas berat dan segera istirahat.",
+        jadwal_kontrol="Pemeriksaan ulang dilakukan hari ini juga.",
+    )
+    assert issues == []
+
+
+def test_group_issues_by_agent_routes_clinical_and_nutrition_separately():
+    issues = issues_for(
+        nutrisi="Minum paracetamol setiap pagi.",
+        rujukan="Anda menderita hipertensi, segera ke dokter.",
+    )
+    grouped = group_issues_by_agent(issues)
+
+    assert len(grouped["nutrition_advisor"]) == 1
+    assert "'nutrisi'" in grouped["nutrition_advisor"][0]
+    assert len(grouped["clinical_advisor"]) == 1
+    assert "'rujukan'" in grouped["clinical_advisor"][0]
+
+
+def test_safety_check_node_passes_guideline_context():
+    state = {
+        "recommendation": {
+            **SAFE,
+            "rujukan": "Tekanan darah 140/90 mmHg sesuai pedoman harus segera ke puskesmas.",
+        },
+        "care_pathway": "rujukan_segera",
+        "vitals": VITALS,
+        "guideline_context": [
+            {"source": "Pedoman ANC", "text": "Batas rujukan hipertensi adalah 140/90 mmHg."}
+        ],
+    }
+    result = safety_check_node(state)
+
+    assert result["safety_passed"] is True
+    assert result["safety_issues"] == []
+    assert result["trace"] == ["safety_check"]

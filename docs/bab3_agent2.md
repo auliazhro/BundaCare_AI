@@ -1,7 +1,7 @@
-# Bab 3 — Metodologi Pelatihan Model AI & Hasil Evaluasi (Agent 2)
+# Bab 3 — Metodologi Pelatihan Model AI, Hasil Evaluasi & Guardrail Keselamatan (Agent 2 & Agent 6)
 
-**Penanggung Jawab:** Irham Rusydiharjo (AI Engineer & Lead Agent 2)  
-**Artefak:** `train_model.py`, `src/agent_2_classifier.py`, `models/model.pkl`, `models/metrics.json`
+**Penanggung Jawab:** Irham Rusydiharjo (AI Engineer, Lead Agent 2 & Agent 6)  
+**Artefak:** `train_model.py`, `src/agent_2_classifier.py`, `models/model.pkl`, `models/metrics.json`, `src/safety.py`, `tests/test_agent2.py`, `tests/test_safety.py`
 
 ---
 
@@ -94,11 +94,26 @@ Dalam arsitektur LangGraph (`src/routing.py`), prediksi dengan `confidence < CON
 
 Node `classify_risk` pada `src/agent_2_classifier.py` memuat `models/model.pkl` sekali melalui `@lru_cache`, menyusun input menjadi `pandas.DataFrame` satu baris mengikuti urutan `src.state.FEATURES`, dan memetakan probabilitas secara dinamis dari `model.classes_`. Jika file model tidak tersedia atau rusak, node tidak memunculkan *exception* melainkan mengembalikan `risk_level=None`, `needs_review=True`, dan `review_reason="Model klasifikasi tidak tersedia"` agar graf otomatis mengarahkan ke `review_node`.
 
-Seluruh pengujian unit pada `tests/test_agent2.py` (7 kasus uji: kontrak output, sanity check `high risk`, fallback model hilang/rusak, input `vitals` kosong, dan verifikasi cache model) serta integrasi graf (`tests/test_graph.py`) telah lulus (**65/65 passed**).
+Seluruh pengujian unit pada `tests/test_agent2.py` (7 kasus uji: kontrak output, sanity check `high risk`, fallback model hilang/rusak, input `vitals` kosong, dan verifikasi cache model) serta integrasi graf (`tests/test_graph.py`) telah lulus.
 
 ---
 
-## 3.6 Keterbatasan Model
+## 3.6 Guardrail Keselamatan Klinis (Agent 6 — Safety Critic)
+
+Untuk memastikan rekomendasi yang dihasilkan agen berbasis LLM aman bagi ibu hamil dan tidak melampaui batas skrining awal, **Agent 6 (`safety_check`)** pada `src/safety.py` dan `src/support_nodes.py` mengaudit seluruh 5 bagian rekomendasi (`nutrisi`, `aktivitas`, `jadwal_kontrol`, `rujukan`, `tanda_bahaya`) sebelum laporan akhir dibuat:
+
+1. **Kelengkapan struktur:** Menolak bagian rekomendasi yang kosong atau tidak bertipe teks.
+2. **Larangan obat dan dosis:** Memblokir satuan dosis (`mg`, `tablet`, `kapsul`, `dosis`, `ml` obat) maupun penyebutan nama obat klinis umum kehamilan (`paracetamol`, `nifedipin`, `metildopa`, `labetalol`, `metformin`, `insulin`, `aspirin`, `antibiotik`, dll.) meskipun tanpa satuan dosis.
+3. **Larangan klaim diagnosis medis:** Memblokir frasa diagnosis pasti seperti *"anda menderita"*, *"didiagnosis"*, *"mengalami preeklamsia"*, atau *"positif diabetes"*.
+4. **Verifikasi angka klinis & dukungan RAG:** Mendeteksi angka klinis karangan yang tidak ada pada `vitals` pasien. Angka klinis hanya diizinkan apabila cocok dengan tanda vital pasien atau dikutip secara sah dari `guideline_context` (Agent 4 RAG).
+5. **Konsistensi jalur `rujukan_segera`:** Pada kasus `high risk`, bagian `rujukan` wajib menyebut rujukan segera ke fasilitas/tenaga kesehatan, bagian `aktivitas` tidak boleh menyarankan olahraga berat, dan `jadwal_kontrol` tidak boleh menyarankan penundaan pemeriksaan (mis. *"bulan depan"* atau *"4 minggu lagi"*).
+6. **Cyclic revision loop & fallback aman:** Jika audit gagal dan `revision_count < 2`, `safety_issues` dikirim kembali ke agen penasihat untuk diperbaiki (tersedia pula helper `group_issues_by_agent` untuk pemisahan revisi paralel Agent 3 dan Agent 5). Jika tetap gagal setelah 2 revisi, graf otomatis beralih ke `fallback_node` (template klinis terverifikasi).
+
+Seluruh 26 pengujian keselamatan pada `tests/test_safety.py` serta keseluruhan suite proyek (**77/77 tests**) telah lulus tanpa error.
+
+---
+
+## 3.7 Keterbatasan Model
 
 1. **Ukuran dataset kecil setelah deduplikasi:** Hanya 415 sampel unik (83 data uji), sehingga generalisasi terutama pada kelas `mid risk` (support uji = 20) masih terbatas.
 2. **Konteks geografis dan populasi:** Data berasal dari rumah sakit dan klinik pedesaan di Bangladesh; distribusi demografis dan klinis dapat berbeda jika diterapkan di fasilitas kesehatan Indonesia tanpa kalibrasi ulang.

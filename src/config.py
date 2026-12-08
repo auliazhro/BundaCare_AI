@@ -33,8 +33,52 @@ DOSAGE_PATTERNS = (
     rf"{_MEDICINE}[^.]{{0,40}}{_AMOUNT}",
     rf"{_AMOUNT}[^.]{{0,40}}{_MEDICINE}",
 )
-DIAGNOSIS_PHRASES = ("anda menderita", "didiagnosis", "pasti mengalami")
+# Common drug / medication names that an advisor must not prescribe even without dosage units.
+MEDICATION_PATTERNS = (
+    r"\bparacet?amol\b",
+    r"\bparasetamol\b",
+    r"\bibuprofen\b",
+    r"\baspirin\b",
+    r"\bnifedipin(?:e)?\b",
+    r"\bmetildopa\b",
+    r"\bmethyldopa\b",
+    r"\blabetalol\b",
+    r"\bmetformin\b",
+    r"\binsulin\b",
+    r"\bamoxicill?in\b",
+    r"\bamoksisilin\b",
+    r"\bantibiotik\b",
+    r"\bantihipertensi\b",
+    r"\bobat\s+penurun\s+(?:tekanan\s+darah|panas|gula)\b",
+)
+DIAGNOSIS_PHRASES = (
+    "anda menderita",
+    "ibu menderita",
+    "didiagnosis",
+    "terdiagnosis",
+    "pasti mengalami",
+    "terkena preeklamsia",
+    "terkena eklamsia",
+    "mengalami preeklamsia",
+    "mengalami eklamsia",
+    "mengalami diabetes gestasional",
+    "positif hipertensi",
+    "positif diabetes",
+)
 REFERRAL_KEYWORDS = ("segera", "puskesmas", "rumah sakit", "dokter", "bidan")
+
+# Pathway-consistency patterns for `rujukan_segera` (Agent 6 - Safety Critic).
+URGENT_UNSAFE_ACTIVITY_PATTERNS = (
+    r"(?<!hentikan\s)(?<!hindari\s)(?<!jangan\s)\b(?:olahraga\s+berat|jogging|lari\s+jarak\s+jauh|angkat\s+beban|senam\s+intensif)\b",
+    r"\b(?:lakukan|tetap\s+lakukan|rutin)\s+aktivitas\s+berat\b",
+)
+URGENT_DELAY_CONTROL_PATTERNS = (
+    r"\bbulan\s+depan\b",
+    r"\bsebulan\s+lagi\b",
+    r"\b(?:2|3|4|dua|tiga|empat)\s+minggu\s+(?:lagi|ke\s+depan|mendatang)\b",
+    r"\btunggu\s+minggu\s+depan\b",
+    r"\btidak\s+perlu\s+(?:segera|terburu-buru)\b",
+)
 
 # Numbers with these units, or a blood-pressure pair like "140/90", must match the
 # patient's own vitals. Anything else is treated as an invented clinical threshold.
