@@ -20,7 +20,7 @@ REPORT_FIELDS = (
     "review_reason",
     "alert_message",
     "recommendation",
-    "advisor_mode",
+    "advisor_modes",
     "safety_passed",
 )
 
@@ -69,7 +69,7 @@ def safety_check_node(state: MaternalState) -> dict:
 def fallback_node(state: MaternalState) -> dict:
     return {
         "recommendation": template_recommendation(state.get("care_pathway", "tinjauan_manual")),
-        "advisor_mode": "template",
+        "advisor_modes": {"clinical_advisor": "template", "nutrition_advisor": "template"},
         "trace": ["fallback"],
     }
 

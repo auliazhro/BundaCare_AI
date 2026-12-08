@@ -27,6 +27,22 @@ def append_trace(current: list[str], update: list[str]) -> list[str]:
     return [*current, *update]
 
 
+def merge_dict(current: dict | None, update: dict | None) -> dict | None:
+    """Merge partial dicts from parallel nodes (Agent 3 + Agent 5); None resets."""
+    if update is None:
+        return None
+    return {**(current or {}), **update}
+
+
+def take_latest(current: object, update: object) -> object:
+    """Last write wins, but allows several parallel writers in one step.
+
+    Agent 3 and Agent 5 both write revision_count = previous + 1 in the same step,
+    so their values are equal; a plain field would reject the double write.
+    """
+    return update
+
+
 class Vitals(TypedDict):
     Age: float
     SystolicBP: float
@@ -69,13 +85,14 @@ class MaternalState(TypedDict):
     care_pathway: NotRequired[CarePathway]
     alert_message: NotRequired[str | None]
 
-    # Agent 4 - retriever (phase 2, optional)
+    # Agent 4 - retriever / RAG (Aulia)
     guideline_context: NotRequired[list[GuidelineChunk]]
 
-    # Agent 3 - advisor, safety check, fallback
-    recommendation: NotRequired[Recommendation | None]
-    advisor_mode: NotRequired[AdvisorMode]
-    revision_count: NotRequired[int]
+    # Agent 3 (clinical) + Agent 5 (nutrition) run in parallel; Agent 6 safety check, fallback.
+    # recommendation / advisor_modes: each advisor writes its own keys, merged by the reducer.
+    recommendation: NotRequired[Annotated[Recommendation | None, merge_dict]]
+    advisor_modes: NotRequired[Annotated[dict[str, AdvisorMode] | None, merge_dict]]
+    revision_count: NotRequired[Annotated[int, take_latest]]
     safety_passed: NotRequired[bool]
     safety_issues: NotRequired[list[str]]
 

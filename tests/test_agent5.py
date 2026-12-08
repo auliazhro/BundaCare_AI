@@ -57,6 +57,15 @@ def test_without_api_key_uses_template():
     assert advice == agent5.template_nutrition("rujukan_segera")
 
 
+def test_node_writes_only_nutrition_parts():
+    result = agent5.nutrition_advisor_node({**STATE, "revision_count": 1})
+
+    assert result["recommendation"] == agent5.template_nutrition("rujukan_segera")
+    assert result["advisor_modes"] == {"nutrition_advisor": "template"}
+    assert result["revision_count"] == 2
+    assert result["trace"] == ["nutrition_advisor"]
+
+
 def test_llm_success_uses_llm_output(groq_env, monkeypatch):
     output = agent5.NutritionOutput(nutrisi="Makan gizi seimbang.", aktivitas="Istirahat cukup.")
     sent = []

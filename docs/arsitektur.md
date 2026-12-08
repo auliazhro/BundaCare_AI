@@ -16,34 +16,37 @@ BundaCare AI membantu **skrining awal risiko kehamilan** dari 6 tanda vital (dat
 | Router (conditional edges) | Fungsi routing | Vincent | `src/routing.py` |
 | Graf | StateGraph | Vincent | `src/graph.py` |
 
-## 2. Alur graf (fase 1 – MVP)
+## 2. Alur graf (sesuai kode di `src/graph.py`)
+
+Agent 3 dan Agent 5 jalan paralel (fan-out), lalu digabung di Agent 6 (fan-in). Revisi hanya menjalankan ulang advisor yang bagiannya bermasalah.
 
 ```mermaid
 flowchart TD
     S([START]) --> A1[Agent 1: screening]
     A1 -->|invalid| RV[review_node]
     A1 -->|valid| A2[Agent 2: classifier]
-    A2 -->|uncertain| RV
+    A2 -->|uncertain / error| RV
     A2 -->|high risk| EM[emergency_node]
     A2 -->|mid risk| MO[monitoring_node]
     A2 -->|low risk| RO[routine_node]
-    EM --> A3[Agent 3: advisor]
-    MO --> A3
-    RO --> A3
-    A3 --> SC[safety_check_node]
+    EM & MO & RO --> A3[Agent 3: clinical_advisor]
+    EM & MO & RO --> A5[Agent 5: nutrition_advisor]
+    A3 --> SC[Agent 6: safety_check]
+    A5 --> SC
     SC -->|lolos| RP[report_node]
-    SC -->|gagal, revisi < 2| A3
-    SC -->|gagal, revisi = 2| FB[fallback_node]
+    SC -->|"gagal, putaran < 2 (hanya agent yang salah)"| A3
+    SC -->|"gagal, putaran < 2 (hanya agent yang salah)"| A5
+    SC -->|gagal, putaran = 2| FB[fallback_node]
     FB --> RP
     RV --> RP
     RP --> E([END])
 ```
 
-**Fase 2 (kalau dokumen pedoman tersedia):** sisipkan `retriever_node` di antara node jalur (`emergency_node`, `monitoring_node`, `routine_node`) dan `advisor_node`. Selain itu tidak ada edge yang berubah.
+**Agent 4 (retriever, belum ada di kode):** disisipkan di antara node jalur dan kedua advisor. Agent 3 dan Agent 5 sudah membaca `guideline_context`, jadi selain edge itu tidak ada yang berubah.
 
 ```mermaid
 flowchart LR
-    EM[emergency/monitoring/routine] --> RT[Agent 4: retriever] --> A3[Agent 3: advisor]
+    EM[emergency/monitoring/routine] --> RT[Agent 4: retriever] --> A3[Agent 3] & A5[Agent 5]
 ```
 
 ## 3. Aturan routing
@@ -57,7 +60,7 @@ flowchart LR
 | | | `risk_level == "mid risk"` | `monitoring` |
 | | | `risk_level == "low risk"` | `routine` |
 | `route_safety` | `safety_check` | `safety_passed` True | `report` |
-| | | gagal dan `revision_count < MAX_REVISIONS` | `advisor` |
+| | | gagal dan `revision_count < MAX_REVISIONS` | advisor yang bagiannya bermasalah (`clinical_advisor` dan/atau `nutrition_advisor`, lewat `group_issues_by_agent`); keduanya kalau masalahnya tidak menyebut bagian |
 | | | gagal dan `revision_count >= MAX_REVISIONS` | `fallback` |
 
 Konstanta di `src/config.py`:
@@ -84,13 +87,13 @@ Field fase Agent 1 **sudah ada** dan tidak diubah. Field lain ditambahkan ke `Ma
 | `care_pathway` | `CarePathway` | node jalur | `"rujukan_segera"`, `"pemantauan_ketat"`, `"pemantauan_rutin"`, `"tinjauan_manual"` |
 | `alert_message` | `str \| None` | `emergency_node` | hanya untuk high risk |
 | `guideline_context` | `list[dict[str, str]]` | Agent 4 (fase 2) | `{"source": ..., "text": ...}` |
-| `recommendation` | `dict[str, str] \| None` | Agent 3 / `fallback_node` | key: `nutrisi`, `aktivitas`, `jadwal_kontrol`, `rujukan`, `tanda_bahaya` |
-| `advisor_mode` | `str` | Agent 3 | `"llm"` atau `"template"` (kalau API gagal / tidak ada key) |
+| `recommendation` | `Annotated[Recommendation \| None, merge_dict]` | Agent 3 (`jadwal_kontrol`, `rujukan`, `tanda_bahaya`) + Agent 5 (`nutrisi`, `aktivitas`) / `fallback_node` (5 key) | reducer `merge_dict` menggabungkan bagian dari dua agent paralel; `None` me-reset |
+| `advisor_modes` | `Annotated[dict[str, str] \| None, merge_dict]` | Agent 3 / Agent 5 / `fallback_node` | per agent, misalnya `{"clinical_advisor": "llm", "nutrition_advisor": "template"}`. Menggantikan `advisor_mode` |
 | `safety_passed` | `bool` | `safety_check_node` | |
-| `safety_issues` | `list[str]` | `safety_check_node` | dikirim balik ke Agent 3 sebagai umpan balik revisi |
-| `revision_count` | `int` | `advisor_node` | bertambah 1 tiap Agent 3 jalan ulang |
+| `safety_issues` | `list[str]` | `safety_check_node` | dikirim balik ke Agent 3 / Agent 5 (dipilah `group_issues_by_agent`) sebagai umpan balik revisi |
+| `revision_count` | `Annotated[int, take_latest]` | Agent 3 / Agent 5 | jumlah putaran advisor. Kedua agent menulis nilai lama + 1 di langkah yang sama; `take_latest` mengizinkan penulisan ganda itu |
 | `final_report` | `dict[str, object]` | `report_node` | output akhir untuk UI |
-| `trace` | `Annotated[list[str], operator.add]` | semua node | jejak node yang dilewati, untuk demo dan laporan |
+| `trace` | `Annotated[list[str], append_trace]` | semua node | jejak node yang dilewati, untuk demo dan laporan. Urutan dua agent paralel bisa tertukar |
 
 Setiap node **hanya mengembalikan field yang ia tulis** (partial update), dan menambahkan nama dirinya ke `trace`, misalnya `{"trace": ["classifier"]}`.
 
@@ -103,7 +106,7 @@ Setiap node **hanya mengembalikan field yang ia tulis** (partial update), dan me
 | `monitoring_node` | Mid risk | `care_pathway="pemantauan_ketat"` |
 | `routine_node` | Low risk | `care_pathway="pemantauan_rutin"` |
 | `safety_check_node` | Cek rule-based output Agent 3 (lihat `agent3.md` bagian 5) | `safety_passed`, `safety_issues` |
-| `fallback_node` | Revisi habis. Isi `recommendation` dengan template aman per `care_pathway`. | `recommendation`, `advisor_mode="template"` |
+| `fallback_node` | Revisi habis. Isi `recommendation` dengan template aman per `care_pathway`. | `recommendation`, `advisor_modes` (keduanya `"template"`) |
 | `report_node` | Gabungkan semua field + disclaimer | `final_report` |
 
 ## 6. Struktur repo target

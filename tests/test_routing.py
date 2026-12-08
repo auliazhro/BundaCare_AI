@@ -22,9 +22,19 @@ def test_route_risk(state, expected):
 
 
 def test_route_safety_retries_then_falls_back():
+    failing = {"safety_passed": False, "revision_count": MAX_REVISIONS - 1}
+
     assert route_safety({"safety_passed": True}) == "report"
-    assert route_safety({"safety_passed": False, "revision_count": MAX_REVISIONS - 1}) == "advisor"
-    assert route_safety({"safety_passed": False, "revision_count": MAX_REVISIONS}) == "fallback"
+    assert route_safety({**failing, "revision_count": MAX_REVISIONS}) == "fallback"
+    assert route_safety({**failing, "safety_issues": ["Bagian 'nutrisi' kosong."]}) == ["nutrition_advisor"]
+    assert route_safety({**failing, "safety_issues": ["Bagian 'rujukan' kosong."]}) == ["clinical_advisor"]
+    assert route_safety({**failing, "safety_issues": ["Bagian 'nutrisi' kosong.", "Bagian 'rujukan' kosong."]}) == [
+        "clinical_advisor",
+        "nutrition_advisor",
+    ]
+    # Issue naming no part, or no issues at all: revise both.
+    assert route_safety({**failing, "safety_issues": ["Masalah umum."]}) == ["clinical_advisor", "nutrition_advisor"]
+    assert route_safety(failing) == ["clinical_advisor", "nutrition_advisor"]
 
 
 def test_safety_rejects_none_values():

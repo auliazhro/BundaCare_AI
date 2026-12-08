@@ -59,7 +59,7 @@ def main() -> None:
         for label, field in (("review     ", "review_reason"), ("alert      ", "alert_message")):
             if report[field]:
                 print(f"{label}:", report[field])
-        print("advisor_mode:", report["advisor_mode"], "| safety_passed:", report["safety_passed"])
+        print("advisor_modes:", report["advisor_modes"], "| safety_passed:", report["safety_passed"])
         if report["recommendation"]:
             print("rujukan     :", report["recommendation"]["rujukan"])
 

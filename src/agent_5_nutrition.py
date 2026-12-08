@@ -4,15 +4,14 @@ Writes only the `nutrisi` and `aktivitas` parts of the recommendation and is mea
 to run in parallel with Agent 3. Uses Groq when configured, otherwise (or on any
 failure) the static template for the care pathway.
 
-Not wired into the graph yet: the state field it writes to is still to be agreed
-by the group (docs/pembagian_agent.md section 5).
+Its parts are merged with Agent 3's into `recommendation` by the state reducer.
 """
 import logging
 from typing import TypedDict
 
 from pydantic import BaseModel, Field
 
-from src.agent_3_advisor import TEMPLATES, VITAL_LABELS
+from src.agent_3_advisor import VITAL_LABELS, template_recommendation
 from src.llm import invoke_structured
 from src.safety import group_issues_by_agent
 from src.state import AdvisorMode, CarePathway, MaternalState
@@ -64,8 +63,7 @@ Aturan wajib:
 
 
 def template_nutrition(care_pathway: CarePathway | None) -> NutritionAdvice:
-    known = isinstance(care_pathway, str) and care_pathway in TEMPLATES
-    template = TEMPLATES[care_pathway if known else "tinjauan_manual"]
+    template = template_recommendation(care_pathway)
     return {key: template[key] for key in NUTRITION_KEYS}
 
 
@@ -107,3 +105,13 @@ def nutrition_advice(state: MaternalState) -> tuple[NutritionAdvice, AdvisorMode
     if advice:
         return advice, "llm"
     return template_nutrition(state.get("care_pathway")), "template"
+
+
+def nutrition_advisor_node(state: MaternalState) -> dict:
+    advice, mode = nutrition_advice(state)
+    return {
+        "recommendation": advice,  # merged with Agent 3's parts by the state reducer
+        "advisor_modes": {"nutrition_advisor": mode},
+        "revision_count": state.get("revision_count", 0) + 1,
+        "trace": ["nutrition_advisor"],
+    }

@@ -1,28 +1,29 @@
-"""Agent 3 - clinical advisor (docs/agent3.md sections 1-4).
+"""Agent 3 - clinical & referral advisor (docs/pembagian_agent.md section 3).
 
-Writes a 5-part recommendation for midwives/cadres that matches care_pathway.
-Uses Groq (ChatGroq + structured output) when GROQ_API_KEY and GROQ_MODEL are set;
-otherwise, or on any LLM failure, falls back to a static per-pathway template so the
-graph never crashes.
+Writes only the clinical parts of the recommendation (jadwal_kontrol, rujukan,
+tanda_bahaya) and runs in parallel with Agent 5 (nutrisi, aktivitas). Uses Groq
+when configured; otherwise, or on any failure, the static template for the care
+pathway, so the graph never crashes.
+
+TEMPLATES holds all 5 parts per pathway: Agent 5 and fallback_node reuse it.
 """
 import logging
-import os
 
-from langchain_groq import ChatGroq
 from pydantic import BaseModel, Field
 
-from src.config import GROQ_MAX_RETRIES, GROQ_TEMPERATURE, GROQ_TIMEOUT_SECONDS
-from src.state import CarePathway, MaternalState, Recommendation
+from src.llm import invoke_structured
+from src.safety import group_issues_by_agent
+from src.state import AdvisorMode, CarePathway, MaternalState, Recommendation
 
 
 logger = logging.getLogger(__name__)
 
+CLINICAL_KEYS = ("jadwal_kontrol", "rujukan", "tanda_bahaya")
 
-class RecommendationOutput(BaseModel):
-    """Structured LLM output; field names match state.Recommendation."""
 
-    nutrisi: str = Field(description="Saran pola makan dan minum, tanpa nama obat atau suplemen berdosis.")
-    aktivitas: str = Field(description="Saran aktivitas fisik dan istirahat.")
+class ClinicalOutput(BaseModel):
+    """Structured LLM output; field names match CLINICAL_KEYS."""
+
     jadwal_kontrol: str = Field(description="Kapan ibu perlu diperiksa ulang.")
     rujukan: str = Field(description="Ke mana dan seberapa cepat ibu perlu dirujuk.")
     tanda_bahaya: str = Field(description="Gejala yang mengharuskan ibu segera dibawa ke fasilitas kesehatan.")
@@ -68,24 +69,26 @@ TEMPLATES: dict[CarePathway, Recommendation] = {
 }
 
 PATHWAY_GUIDANCE: dict[CarePathway, str] = {
-    "rujukan_segera": "Bagian rujukan WAJIB menyarankan ibu segera dibawa ke puskesmas, rumah sakit, atau dokter kandungan.",
+    "rujukan_segera": "Bagian rujukan WAJIB menyarankan ibu segera dibawa ke puskesmas, rumah sakit, atau dokter kandungan. Pemeriksaan ulang hari ini juga, jangan ditunda.",
     "pemantauan_ketat": "Sarankan kontrol lebih sering daripada jadwal biasa.",
     "pemantauan_rutin": "Sarankan kontrol rutin sesuai jadwal pemeriksaan kehamilan.",
     "tinjauan_manual": "Sarankan data ditinjau ulang oleh tenaga kesehatan sebelum tindak lanjut.",
 }
 
-SYSTEM_PROMPT = """Kamu adalah asisten untuk bidan dan kader posyandu yang menyusun saran tindak lanjut skrining kehamilan.
-Kamu BUKAN pengganti tenaga kesehatan.
+SYSTEM_PROMPT = """Kamu adalah asisten klinis untuk bidan dan kader posyandu yang menyusun saran tindak lanjut skrining kehamilan.
+Kamu BUKAN pengganti tenaga kesehatan. Tugasmu HANYA tiga bagian: jadwal kontrol, rujukan, dan tanda bahaya.
+Jangan menulis saran nutrisi atau aktivitas; bagian itu ditulis agen lain.
 
 Aturan wajib:
 1. Jangan membuat diagnosis pasti (misalnya "Anda menderita", "didiagnosis", "pasti mengalami").
 2. Jangan menyebut nama obat, dosis, atau frekuensi minum obat.
    Jangan menulis angka batas atau ambang apa pun (tekanan darah, gula darah, suhu, detak jantung).
    Jika perlu menyebut batas, tulis "sesuai arahan tenaga kesehatan".
-   Satu-satunya angka klinis yang boleh ditulis adalah nilai tanda vital pasien yang diberikan.
+   Angka klinis yang boleh ditulis hanya nilai tanda vital pasien atau angka yang tertulis di pedoman yang diberikan.
 3. Ikuti jalur perawatan yang diberikan. Jangan mengubah tingkat risiko dari model.
-4. Jika ada daftar masalah dari pemeriksa keamanan, perbaiki SEMUA poin itu.
-5. Tulis dalam bahasa Indonesia yang sederhana, singkat, dan praktis (1-3 kalimat per bagian)."""
+4. Jika pedoman diberikan, utamakan isi pedoman itu dan sebutkan sumbernya.
+5. Jika ada daftar masalah dari pemeriksa keamanan, perbaiki SEMUA poin itu.
+6. Tulis dalam bahasa Indonesia yang sederhana, singkat, dan praktis (1-3 kalimat per bagian)."""
 
 VITAL_LABELS = (
     ("Age", "Usia", "tahun"),
@@ -97,12 +100,19 @@ VITAL_LABELS = (
 )
 
 
-def template_recommendation(care_pathway: CarePathway) -> Recommendation:
-    return dict(TEMPLATES.get(care_pathway, TEMPLATES["tinjauan_manual"]))
+def template_recommendation(care_pathway: CarePathway | None) -> Recommendation:
+    """Full 5-part template; used by fallback_node and as the base for both advisors."""
+    known = isinstance(care_pathway, str) and care_pathway in TEMPLATES
+    return dict(TEMPLATES[care_pathway if known else "tinjauan_manual"])
+
+
+def template_clinical(care_pathway: CarePathway | None) -> dict[str, str]:
+    template = template_recommendation(care_pathway)
+    return {key: template[key] for key in CLINICAL_KEYS}
 
 
 def build_user_prompt(state: MaternalState) -> str:
-    pathway = state.get("care_pathway", "tinjauan_manual")
+    pathway = state.get("care_pathway") or "tinjauan_manual"
     vitals = state.get("vitals") or {}
     confidence = state.get("confidence")
     lines = [
@@ -110,46 +120,44 @@ def build_user_prompt(state: MaternalState) -> str:
         f"Tingkat risiko dari model: {state.get('risk_level')}"
         + (f" (keyakinan {confidence:.0%})" if isinstance(confidence, (int, float)) else ""),
         "Tanda vital:",
-        *(f"- {label}: {vitals[key]:g} {unit}" for key, label, unit in VITAL_LABELS if key in vitals),
+        *(
+            f"- {label}: {vitals[key]:g} {unit}"
+            for key, label, unit in VITAL_LABELS
+            if isinstance(vitals.get(key), (int, float))
+        ),
     ]
     warnings = state.get("validation_warnings") or {}
     if warnings:
         lines += ["Catatan yang perlu disorot:", *(f"- {text}" for text in warnings.values())]
     if state.get("alert_message"):
         lines.append(f"Peringatan darurat (saran harus konsisten): {state['alert_message']}")
-    issues = state.get("safety_issues") or []
+    guidelines = [c for c in state.get("guideline_context") or [] if isinstance(c, dict) and c.get("text")]
+    if guidelines:
+        lines += ["Pedoman resmi:", *(f"- [{c.get('source', 'tanpa sumber')}] {c['text']}" for c in guidelines)]
+    issues = group_issues_by_agent(state.get("safety_issues") or [])["clinical_advisor"]
     if issues:
         lines += ["Masalah pada versi sebelumnya yang WAJIB diperbaiki:", *(f"- {issue}" for issue in issues)]
     return "\n".join(lines)
 
 
-def _llm_recommendation(state: MaternalState) -> Recommendation | None:
-    """Return the LLM recommendation, or None when Groq is unavailable or fails."""
-    api_key = os.getenv("GROQ_API_KEY")
-    model = os.getenv("GROQ_MODEL")
-    if not api_key or not model:
-        return None
+def clinical_advice(state: MaternalState) -> tuple[dict[str, str], AdvisorMode]:
+    """Return (advice, mode); mode is "llm" or "template". Never raises."""
     try:
-        llm = ChatGroq(
-            model=model,
-            api_key=api_key,
-            temperature=GROQ_TEMPERATURE,
-            timeout=GROQ_TIMEOUT_SECONDS,
-            max_retries=GROQ_MAX_RETRIES,
-        ).with_structured_output(RecommendationOutput)
-        result = llm.invoke([("system", SYSTEM_PROMPT), ("human", build_user_prompt(state))])
-        return result.model_dump()
-    except Exception:  # prompt/LLM/network/parse failure -> template, never crash the graph
-        logger.warning("Agent 3 gagal membuat saran LLM (prompt atau Groq); memakai template.", exc_info=True)
-        return None
+        prompt = build_user_prompt(state)
+    except Exception:  # malformed state must not crash the graph
+        logger.warning("Agent 3 gagal menyusun prompt; memakai template.", exc_info=True)
+        prompt = None
+    advice = invoke_structured(ClinicalOutput, SYSTEM_PROMPT, prompt) if prompt else None
+    if advice:
+        return advice, "llm"
+    return template_clinical(state.get("care_pathway")), "template"
 
 
-def advisor_node(state: MaternalState) -> dict:
-    recommendation = _llm_recommendation(state)
-    mode = "llm" if recommendation else "template"
+def clinical_advisor_node(state: MaternalState) -> dict:
+    advice, mode = clinical_advice(state)
     return {
-        "recommendation": recommendation or template_recommendation(state.get("care_pathway", "tinjauan_manual")),
-        "advisor_mode": mode,
+        "recommendation": advice,  # merged with Agent 5's parts by the state reducer
+        "advisor_modes": {"clinical_advisor": mode},
         "revision_count": state.get("revision_count", 0) + 1,
-        "trace": ["advisor"],
+        "trace": ["clinical_advisor"],
     }
