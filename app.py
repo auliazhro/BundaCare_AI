@@ -95,7 +95,6 @@ def render_sidebar() -> bool:
         st.sidebar.warning("`LANGSMITH_TRACING=true` tapi `LANGSMITH_API_KEY` kosong: trace tidak terkirim.")
     elif tracing:
         st.sidebar.success(f"Trace LangSmith aktif: project `{os.getenv('LANGSMITH_PROJECT', 'default')}`")
-    st.sidebar.caption("Agent 4 (RAG pedoman) belum terhubung ke graf.")
     return use_llm
 
 

@@ -8,7 +8,7 @@ from src.agent_5_nutrition import nutrition_advice
 from src.state import Recommendation
 
 ADVISORS = ["clinical_advisor", "nutrition_advisor"]
-ADVICE_PATH = [*ADVISORS, "safety_check", "report"]
+ADVICE_PATH = ["retriever", *ADVISORS, "safety_check", "report"]
 EXPECTED_TRACES = {
     "invalid": ["screening", "review", "report"],
     "uncertain": ["screening", "classifier", "review", "report"],
@@ -100,7 +100,7 @@ def test_revision_reruns_only_the_failing_advisor(monkeypatch):
 
     assert normalize(result["trace"]) == [
         "screening", "classifier", "monitoring",
-        *ADVISORS, "safety_check",
+        "retriever", *ADVISORS, "safety_check",
         "nutrition_advisor", "safety_check",
         "report",
     ]
@@ -133,7 +133,7 @@ def test_revision_reruns_only_clinical_advisor(monkeypatch):
 
     assert normalize(result["trace"]) == [
         "screening", "classifier", "monitoring",
-        *ADVISORS, "safety_check",
+        "retriever", *ADVISORS, "safety_check",
         "clinical_advisor", "safety_check",
         "report",
     ]
@@ -163,7 +163,7 @@ def test_failing_safety_twice_ends_in_fallback(monkeypatch):
 
     assert normalize(result["trace"]) == [
         "screening", "classifier", "monitoring",
-        *ADVISORS, "safety_check",
+        "retriever", *ADVISORS, "safety_check",
         "nutrition_advisor", "safety_check",
         "fallback", "report",
     ]

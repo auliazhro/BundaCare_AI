@@ -1,16 +1,8 @@
-"""BundaCare AI StateGraph (docs/pembagian_agent.md section 2).
-
-Patterns: sequential (screening -> classifier), conditional routing (3 routers),
-parallel fan-out/fan-in (Agent 3 + Agent 5 -> Agent 6) and a cyclic revision loop
-that re-runs only the advisors whose parts failed the safety check.
-
-Agent 4 (retriever) is not in the graph yet; it will sit between the pathway
-nodes and the two advisors (both already read guideline_context).
-"""
 from langgraph.graph import END, START, StateGraph
 
 from src.agent_2_classifier import classify_risk
 from src.agent_3_advisor import clinical_advisor_node
+from src.agent_4_retriever import retriever_node
 from src.agent_5_nutrition import nutrition_advisor_node
 from src.nodes import screen_data
 from src.routing import ADVISOR_NODES, route_risk, route_safety, route_screening
@@ -61,6 +53,7 @@ def build_graph(checkpointer=None):
     builder.add_node("emergency", emergency_node)
     builder.add_node("monitoring", monitoring_node)
     builder.add_node("routine", routine_node)
+    builder.add_node("retriever", retriever_node)
     builder.add_node("clinical_advisor", clinical_advisor_node)
     builder.add_node("nutrition_advisor", nutrition_advisor_node)
     builder.add_node("safety_check", safety_check_node)
@@ -75,8 +68,9 @@ def build_graph(checkpointer=None):
         "classifier", route_risk, ["review", "emergency", "monitoring", "routine"]
     )
     for pathway in ("emergency", "monitoring", "routine"):
-        for advisor in ADVISOR_NODES:  # fan-out: both advisors run in parallel
-            builder.add_edge(pathway, advisor)
+        builder.add_edge(pathway, "retriever")
+    for advisor in ADVISOR_NODES:  # fan-out: both advisors run in parallel after RAG
+        builder.add_edge("retriever", advisor)
     for advisor in ADVISOR_NODES:  # fan-in: safety_check runs once both are done
         builder.add_edge(advisor, "safety_check")
     builder.add_conditional_edges(
