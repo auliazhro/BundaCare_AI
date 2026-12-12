@@ -2,7 +2,7 @@
 
 Loads the trained scikit-learn Pipeline from models/model.pkl (cached once)
 and predicts pregnancy risk_level + class probabilities from validated vitals.
-See docs/agent2.md section 4 for the contract.
+See docs/DOKUMENTASI.md section 6.2 for the contract.
 """
 from __future__ import annotations
 

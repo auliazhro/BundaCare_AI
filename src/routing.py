@@ -1,4 +1,4 @@
-"""Conditional-edge routers (docs/arsitektur.md section 3)."""
+"""Conditional-edge routers (docs/DOKUMENTASI.md section 4)."""
 from typing import Literal
 
 from src.config import CONFIDENCE_THRESHOLD, MAX_REVISIONS

@@ -1,7 +1,7 @@
 # Bab 3 — Metodologi Pelatihan Model AI, Hasil Evaluasi & Guardrail Keselamatan (Agent 2 & Agent 6)
 
 **Penanggung Jawab:** Irham Rusydiharjo (AI Engineer, Lead Agent 2 & Agent 6)  
-**Artefak:** `train_model.py`, `src/agent_2_classifier.py`, `models/model.pkl`, `models/metrics.json`, `src/safety.py`, `tests/test_agent2.py`, `tests/test_safety.py`
+**Artefak:** `scripts/train_model.py`, `src/agent_2_classifier.py`, `models/model.pkl`, `models/metrics.json`, `src/safety.py`, `tests/test_agent2.py`, `tests/test_safety.py`
 
 ---
 

@@ -1,4 +1,4 @@
-"""Agent 3 - clinical & referral advisor (docs/pembagian_agent.md section 3).
+"""Agent 3 - clinical & referral advisor (docs/DOKUMENTASI.md section 6.5).
 
 Writes only the clinical parts of the recommendation (jadwal_kontrol, rujukan,
 tanda_bahaya) and runs in parallel with Agent 5 (nutrisi, aktivitas). Uses Groq

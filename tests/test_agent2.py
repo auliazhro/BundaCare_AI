@@ -1,4 +1,4 @@
-"""Unit tests for Agent 2 (Risk Classifier / AI Service) per docs/agent2.md section 7."""
+"""Unit tests for Agent 2 (Risk Classifier / AI Service) (docs/DOKUMENTASI.md section 6.2)."""
 import pytest
 
 import src.agent_2_classifier as agent2

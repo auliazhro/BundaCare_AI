@@ -19,7 +19,7 @@ GROQ_TEMPERATURE = 0.2
 GROQ_TIMEOUT_SECONDS = 15  # worst case ~30s with one retry; keeps the demo responsive
 GROQ_MAX_RETRIES = 1
 
-# Safety check word lists (docs/agent3.md section 5). Matched case-insensitively.
+# Safety check word lists (docs/DOKUMENTASI.md section 6.7). Matched case-insensitively.
 # The group still needs to review these manually.
 _MEDICINE = r"\b(?:obat|sirup|vitamin|suplemen)\b"
 _AMOUNT = r"(?:\bml\b|x\s*sehari\b)"

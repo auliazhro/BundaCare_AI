@@ -73,7 +73,7 @@ class MaternalState(TypedDict):
     validation_errors: NotRequired[dict[str, str]]
     validation_warnings: NotRequired[dict[str, str]]
 
-    # Agent 2 - classifier (Irham); contract only, see docs/agent2.md
+    # Agent 2 - classifier (Irham); see docs/DOKUMENTASI.md section 6.2
     risk_level: NotRequired[RiskLevel | None]
     probabilities: NotRequired[dict[str, float]]
     confidence: NotRequired[float]

@@ -1,4 +1,4 @@
-"""Agent 4 - Guideline Retriever / RAG (docs/pembagian_agent.md section 3).
+"""Agent 4 - Guideline Retriever / RAG (docs/DOKUMENTASI.md section 6.4).
 
 Loads maternal health guidelines from knowledge/, builds a contextual clinical
 query from care_pathway, risk_level, validation_warnings, and vitals, and

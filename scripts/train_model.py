@@ -1,6 +1,6 @@
 """Train, evaluate, and export the Agent 2 risk classification model.
 
-Follows docs/agent2.md section 3:
+Follows docs/DOKUMENTASI.md section 7. Run from the project root: python -m scripts.train_model
 1. Load data/Maternal Health Risk Data Set.csv
 2. Deduplicate exact rows and resolve conflicting labels conservatively
    (highest risk wins: high risk > mid risk > low risk)

@@ -1,4 +1,4 @@
-"""Agent 5 - nutrition & lifestyle advisor (docs/pembagian_agent.md section 3).
+"""Agent 5 - nutrition & lifestyle advisor (docs/DOKUMENTASI.md section 6.6).
 
 Writes only the `nutrisi` and `aktivitas` parts of the recommendation and is meant
 to run in parallel with Agent 3. Uses Groq when configured, otherwise (or on any

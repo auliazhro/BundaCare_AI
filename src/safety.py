@@ -1,4 +1,4 @@
-"""Agent 6 - Safety Critic & Verification rules (docs/agent3.md section 5, docs/pembagian_agent.md).
+"""Agent 6 - Safety Critic & Verification rules (docs/DOKUMENTASI.md section 6.7).
 
 Audits recommendations from clinical and nutrition advisors for:
 1. Completeness across all 5 Recommendation fields

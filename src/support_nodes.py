@@ -1,6 +1,6 @@
-"""Rule-based support nodes (docs/arsitektur.md section 5).
+"""Rule-based support nodes (docs/DOKUMENTASI.md section 6.3).
 
-Skeleton versions: correct fields and trace; full content comes in later steps.
+Pathway, review, safety_check, fallback and report nodes around the agents.
 """
 from src.agent_3_advisor import template_recommendation
 from src.config import CONFIDENCE_THRESHOLD, DISCLAIMER
