@@ -1,7 +1,8 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "bundacare": "./src/graph.py:graph"
+    "bundacare": "./src/graph.py:graph",
+    "bundacare_chat": "./src/chat_graph.py:graph"
   },
   "env": ".env"
 }
