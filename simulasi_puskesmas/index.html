@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulasi Puskesmas BundaCare</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <section id="stage" aria-label="Ruang puskesmas 3D">
+    <canvas id="canvas"></canvas>
+    <div id="labels"></div>
+    <p id="bubble" hidden></p>
+  </section>
+  <aside id="panel" aria-live="polite">
+    <p id="agent"></p>
+    <h2 id="title"></h2>
+    <p id="speech"></p>
+    <dl id="lines"></dl>
+  </aside>
+  <nav id="controls" aria-label="Kontrol simulasi">
+    <button id="prev" type="button">Sebelumnya</button>
+    <button id="play" type="button">Putar</button>
+    <button id="next" type="button">Berikutnya</button>
+    <div id="steps"></div>
+    <button id="speed" type="button" aria-label="Kecepatan 1 kali">1x</button>
+  </nav>
+</main>
+<script src="three-r160.min.js"></script>
+<script src="world.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

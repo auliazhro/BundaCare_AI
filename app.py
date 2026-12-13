@@ -5,13 +5,18 @@ Run from the project root:  streamlit run app.py
 import html
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor, wait
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from dotenv import load_dotenv
 
+from src.chat_graph import graph as chat_graph
 from src.config import DISCLAIMER
 from src.graph import graph
+from src.simulation import build_scenes, run_with_events
 from src.state import FEATURES
 
 
@@ -43,6 +48,11 @@ PATHWAY_STYLES = {
 }
 CLINICAL_PARTS = {"jadwal_kontrol": "Jadwal kontrol", "rujukan": "Rujukan", "tanda_bahaya": "Tanda bahaya"}
 NUTRITION_PARTS = {"nutrisi": "Nutrisi", "aktivitas": "Aktivitas"}
+MAX_COMPLAINT_CHARS = 500
+
+puskesmas_view = components.declare_component(
+    "simulasi_puskesmas", path=str(Path(__file__).parent / "simulasi_puskesmas")
+)
 
 CUSTOM_CSS = """
 <style>
@@ -257,6 +267,13 @@ def run_patient(raw_vitals: dict, use_llm: bool) -> dict:
     return graph.invoke({"raw_vitals": raw_vitals}, config={"configurable": {"use_llm": use_llm}})
 
 
+def ask_chat(messages: list[dict], report: dict, use_llm: bool) -> list[dict]:
+    """Send the whole conversation plus the screening result to Agent 7; return it with the answer."""
+    state = {"messages": [(m["role"], m["content"]) for m in messages], "last_report": report}
+    answer = chat_graph.invoke(state, config={"configurable": {"use_llm": use_llm}})
+    return [*messages, {"role": "assistant", "content": str(answer["messages"][-1].content)}]
+
+
 def summarize(result: dict) -> dict:
     report = result.get("final_report") or {}
     confidence = report.get("confidence")
@@ -307,9 +324,9 @@ def render_sidebar() -> bool:
     use_llm = False
     if groq_configured():
         st.sidebar.success(f"Groq aktif: `{os.getenv('GROQ_MODEL')}`")
-        use_llm = st.sidebar.toggle("Gunakan Groq untuk saran (Agent 3 & 5)", value=True)
+        use_llm = st.sidebar.toggle("Gunakan Groq untuk saran dan chat (Agent 3, 5 & 7)", value=True)
     else:
-        st.sidebar.info("Groq belum diatur di `.env`. Agent 3 & 5 memakai template.")
+        st.sidebar.info("Groq belum diatur di `.env`. Agent 3, 5 & 7 memakai template.")
     tracing = os.getenv("LANGSMITH_TRACING", "").lower() == "true"
     if tracing and not os.getenv("LANGSMITH_API_KEY"):
         st.sidebar.warning("`LANGSMITH_TRACING=true` tapi `LANGSMITH_API_KEY` kosong: trace tidak terkirim.")
@@ -331,6 +348,23 @@ def render_sidebar() -> bool:
     return use_llm
 
 
+def start_job(key: str, work, *args) -> None:
+    """Run slow work outside the script. Any click makes Streamlit abandon the running script and
+    start a new one; the new one finds this job in session_state and waits for the same result."""
+    st.session_state[key] = ThreadPoolExecutor(max_workers=1).submit(work, *args)
+
+
+def finish_job(key: str, message: str):
+    """Wait for the job and remove it. Returns None when there is no job."""
+    job = st.session_state.get(key)
+    if job is None:
+        return None
+    with st.spinner(message):
+        wait([job])
+    del st.session_state[key]
+    return job.result()  # the caller must save this before its next st.* call
+
+
 def render_single(use_llm: bool) -> None:
     with st.form("patient"):
         st.markdown("#### Data Pemeriksaan Tanda Vital Ibu Hamil")
@@ -344,10 +378,43 @@ def render_single(use_llm: bool) -> None:
         st.caption("Suhu tubuh memakai satuan °F sesuai standar dataset klinis (37 °C = 98.6 °F).")
         submitted = st.form_submit_button("Jalankan skrining", type="primary")
     if submitted:
-        with st.spinner("Memproses analisis klinis..."):
-            st.session_state["result"] = run_patient(raw, use_llm)
-    if "result" in st.session_state:
-        render_result(st.session_state["result"])
+        st.session_state.pop("chat_job", None)  # its answer belongs to the previous screening
+        start_job("screening_job", run_with_events, raw, use_llm)
+    visit = st.session_state.setdefault("visit", {})
+    finished = finish_job("screening_job", "Memproses analisis klinis...")
+    if finished:
+        result, events = finished
+        visit.update(result=result, events=events, run_id=visit.get("run_id", 0) + 1, chat=[])
+    if visit:
+        render_result(visit["result"])
+        render_chat(visit, use_llm)
+
+
+def render_chat(visit: dict, use_llm: bool) -> None:
+    with st.container(border=True):
+        st.subheader("Agent 7 · Tanya keluhan")
+        st.caption("Ceritakan keluhan Ibu. Jawaban memakai pedoman dan hasil skrining di atas.")
+        history = st.container()
+        question = st.chat_input("Contoh: kaki sering kram malam hari", max_chars=MAX_COMPLAINT_CHARS, key="complaint")
+        if question:
+            asked = [*visit["chat"], {"role": "user", "content": question}]
+            start_job("chat_job", ask_chat, asked, visit["result"].get("final_report") or {}, use_llm)
+        visit["chat"] = finish_job("chat_job", "Mencari jawaban di pedoman...") or visit["chat"]
+        for message in visit["chat"]:
+            history.chat_message(message["role"]).markdown(message["content"])
+
+
+def render_simulation() -> None:
+    st.markdown("#### Simulasi puskesmas")
+    st.caption(
+        "Putar ulang perjalanan pasien terakhir dari tab Pasien tunggal, sesuai urutan dan hasil agen yang sebenarnya. "
+        "Klik petugas untuk melihat hasil kerjanya, seret untuk memutar ruangan, Ctrl + scroll untuk memperbesar."
+    )
+    if not st.toggle("Tampilkan simulasi 3D", key="show_simulation"):
+        return
+    visit = st.session_state.get("visit") or {}
+    scenes = build_scenes(visit["result"], visit["events"], visit["chat"]) if visit else []
+    puskesmas_view(scenes=scenes, run_id=visit.get("run_id"), key="puskesmas", default=None)
 
 
 def render_result(result: dict) -> None:
@@ -553,11 +620,13 @@ def main() -> None:
         unsafe_allow_html=True,
     )
     use_llm = render_sidebar()
-    single, batch = st.tabs(["Pasien tunggal", "Batch CSV"])
+    single, batch, simulation = st.tabs(["Pasien tunggal", "Batch CSV", "Simulasi puskesmas"])
     with single:
         render_single(use_llm)
     with batch:
         render_batch(use_llm)
+    with simulation:
+        render_simulation()
 
 
 if __name__ == "__main__":

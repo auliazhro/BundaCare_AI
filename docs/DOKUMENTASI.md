@@ -63,12 +63,13 @@ Perubahan kontrak bersama (`src/state.py`, nama node) disepakati bertiga sebelum
 
 ```text
 BundaCare_AI/
-├── app.py                  # UI Streamlit (pasien tunggal + batch CSV)
+├── app.py                  # UI Streamlit (pasien tunggal + chat, batch CSV, simulasi)
 ├── main.py                 # demo CLI: 5 skenario jalur
 ├── langgraph.json          # entry LangSmith Studio (graph: bundacare)
 ├── requirements.txt        # Python 3.13
 ├── .env.example            # GROQ_* dan LANGSMITH_*
 ├── .streamlit/config.toml  # tema UI
+├── simulasi_puskesmas/     # komponen 3D (Three.js lokal) untuk tab simulasi
 ├── data/                   # dataset UCI (CSV)
 ├── knowledge/              # korpus pedoman untuk Agent 4 (jangan digabung: dibaca per file)
 ├── models/                 # model.pkl + metrics.json (hasil scripts/train_model.py)
@@ -90,7 +91,10 @@ BundaCare_AI/
 │   ├── agent_4_retriever.py
 │   ├── agent_5_nutrition.py
 │   ├── safety.py           # aturan Agent 6
-│   └── llm.py              # pemanggilan Groq bersama (Agent 3 & 5)
+│   ├── agent_7_chat.py     # node chatbot keluhan
+│   ├── chat_graph.py       # graf chatbot
+│   ├── simulation.py       # catatan node -> adegan simulasi
+│   └── llm.py              # pemanggilan Groq bersama (Agent 3, 5 & 7)
 └── tests/                  # pytest (conftest mematikan Groq agar tes offline)
 ```
 
@@ -224,7 +228,7 @@ Aturan rule-based (pola di `src/config.py`):
 Gagal → `safety_issues` dikirim balik ke advisor yang bersangkutan, maksimal 2 putaran, lalu `fallback` mengganti rekomendasi dengan template aman.
 
 ### 6.8 Agent 7 — Chat Orchestrator (`src/agent_7_chat.py`, graf `src/chat_graph.py`)
-Graf kedua (`bundacare_chat` di `langgraph.json`) untuk **keluhan khusus setelah skrining**. Alurnya: ibu mengisi form tanda vital → graf skrining (Agent 1–6) menampilkan hasil → sesi chat dibuka. UI mengirim `final_report` sekali sebagai `last_report` (integrasi ke `app.py` belum dibuat); chat tidak menjalankan ulang skrining dan tidak menerima angka vital.
+Graf kedua (`bundacare_chat` di `langgraph.json`) untuk **keluhan khusus setelah skrining**. Alurnya: ibu mengisi form tanda vital → graf skrining (Agent 1–6) menampilkan hasil → sesi chat dibuka. UI mengirim `final_report` sekali sebagai `last_report`; chat tidak menjalankan ulang skrining dan tidak menerima angka vital.
 
 ```python
 chat.invoke({"messages": [("user", teks)], "last_report": final_report}, config)  # pesan pertama
@@ -246,7 +250,28 @@ flowchart TD
 - **jawab**: Groq menjawab hanya dari potongan pedoman + riwayat 6 pesan + hasil skrining; `relevan=false` → jawaban "belum tercakup pedoman". Tanpa Groq → kutip pedoman teratas.
 - **cek_jawaban**: aturan Agent 6 (obat/dosis, diagnosis, angka karangan). Gagal → revisi 1x → masih gagal → template.
 
+Di Streamlit, chat muncul di bawah hasil skrining pada tab "Pasien tunggal". `app.py` menyimpan percakapan di `session_state["visit"]` dan mengirim seluruhnya setiap giliran, jadi tidak memakai checkpointer. Skrining baru memulai percakapan baru.
+
 Coba di terminal (tanpa hasil skrining): `python -m src.chat_graph`.
+
+### 6.9 Simulasi puskesmas (`src/simulation.py`, `simulasi_puskesmas/`)
+Tab opsional "Simulasi puskesmas" memutar ulang perjalanan pasien terakhir dalam ruang 3D. Tampilan utama (form, hasil, batch CSV) tidak berubah, dan 3D hanya dimuat setelah sakelar "Tampilkan simulasi 3D" dinyalakan.
+
+| Tempat | Node |
+|---|---|
+| Pintu masuk | input form |
+| Skrining data | `screening` |
+| Analisis risiko | `classifier` |
+| Triase (lampu merah / kuning / hijau / oranye) | `emergency` / `monitoring` / `routine` / `review` |
+| Rak pedoman | `retriever` |
+| Poli KIA dan Poli gizi | `clinical_advisor` dan `nutrition_advisor` (bersamaan) |
+| Verifikasi | `safety_check`, `fallback` |
+| Loket hasil (ambulans jika `rujukan_segera`) | `report` |
+| Konsultasi | percakapan terakhir dengan Agent 7 |
+
+- `run_with_events` menjalankan graf sekali dengan `graph.stream` dan mencatat output tiap node sesuai urutan. Revisi terlihat sebagai adegan tersendiri.
+- `build_scenes` mengubah catatan itu menjadi daftar adegan. Node yang tidak berjalan tidak punya adegan. Adegan terakhir selalu ruang konsultasi; jawabannya hanya muncul kalau Ibu sudah bertanya di chat.
+- `simulasi_puskesmas/` adalah komponen Streamlit: `world.js` (ruang dan gerakan), `main.js` (pemutaran dan panel). Three.js r160 (lisensi MIT) disimpan lokal, jadi simulasi tidak butuh internet.
 
 ---
 
@@ -323,7 +348,7 @@ Jalankan semua perintah dari root proyek.
 - Korpus pedoman masih ringkasan pendek; kualitas saran LLM bergantung pada cakupannya.
 
 **Catatan terbuka:**
-- Chatbot (Agent 7) sudah ada; UI chat di Streamlit belum.
+- Simulasi puskesmas memutar ulang hasil setelah graf selesai, bukan tampilan langsung saat agen bekerja.
 - Chatbot: pencarian TF-IDF memakai salinan logika Agent 4 (`retrieve_for_question`) dan pengecekan memakai `find_safety_issues` dengan jawaban ditaruh di satu slot. Rapikan ke `agent_4_retriever.py` / `safety.py` setelah Aulia & Irham setuju.
 - Chatbot tanpa Groq tidak bisa mendeteksi pertanyaan di luar topik (skor TF-IDF tidak membedakannya); dengan Groq ditolak lewat `relevan=false`.
 - Knowledge base: 12 potongan lama + 7 keluhan umum (WHO ANC 2016) di `keluhan_umum_kehamilan.md`. Keluhan dari Buku KIA 2024 (pusing, susah tidur, keputihan, sering buang air kecil, dll.) belum ditambahkan. Ringkasan perlu dicek Aulia terhadap halaman sumber.

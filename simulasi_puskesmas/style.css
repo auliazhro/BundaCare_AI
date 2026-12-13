@@ -1,0 +1,54 @@
+:root {
+  --bg: #141013; --card: #1b1519; --line: #382530; --text: #f9eff2; --muted: #d6b8c2; --accent: #ff9cb0;
+  --tone: #f06e88;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: transparent; color: var(--text); font: 14px/1.5 "Plus Jakarta Sans", system-ui, sans-serif; }
+#app { display: grid; grid-template: "stage panel" 540px "controls controls" auto / minmax(0, 1fr) 300px; gap: 12px; }
+[data-tone="merah"] { --tone: #f87171; }
+[data-tone="kuning"] { --tone: #fbbf24; }
+[data-tone="hijau"] { --tone: #4ade80; }
+[data-tone="oranye"] { --tone: #fb923c; }
+
+#stage { grid-area: stage; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(#33212b, #1d151a); }
+#canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+#canvas:active { cursor: grabbing; }
+#labels button, #bubble { position: absolute; top: 0; left: 0; margin: 0; }
+#labels button {
+  padding: 2px 8px; border: 1px solid #ffffff2e; border-radius: 6px; background: #1b1519d9; color: var(--text);
+  font-family: inherit; font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; cursor: pointer;
+}
+#labels button.active { background: var(--tone); border-color: var(--tone); color: #1b1519; }
+#labels button.skipped { opacity: 0.55; }
+#bubble {
+  max-width: 230px; padding: 8px 12px; border-radius: 12px; background: #fffaf7; color: #2a2228;
+  font-size: 13px; line-height: 1.4; pointer-events: none; box-shadow: 0 6px 20px #0006;
+}
+
+#panel { grid-area: panel; overflow-y: auto; scrollbar-color: #5a3f4c transparent; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+#panel p, #panel h2, #panel dl, #panel dd { margin: 0; }
+#agent { color: var(--tone); font-weight: 700; font-size: 13px; }
+#panel h2 { font-size: 18px; line-height: 1.3; text-wrap: balance; }
+#panel #speech { margin: 8px 0 12px; color: var(--muted); }
+#lines dt { margin-top: 10px; color: var(--accent); font-size: 12.5px; font-weight: 700; }
+#lines dd { font-size: 13.5px; overflow-wrap: anywhere; }
+
+#controls { grid-area: controls; display: flex; align-items: center; gap: 8px; padding-bottom: 2px; }
+#controls button { min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+#controls button:hover:enabled { border-color: var(--accent); }
+#controls button:disabled { opacity: 0.4; cursor: default; }
+#controls #play { min-width: 84px; background: #c2415e; border-color: #c2415e; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#steps { display: flex; flex: 1; gap: 4px; min-width: 0; }
+#controls #steps button { flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+#steps button::before { content: ""; display: block; height: 6px; border-radius: 3px; background: #4a3541; }
+#steps button.done::before { background: #9c5468; }
+#steps button.current::before { background: var(--accent); }
+
+@media (max-width: 760px) {
+  #app { grid-template: "stage" 380px "controls" auto "panel" auto / minmax(0, 1fr); }
+  #controls { flex-wrap: wrap; }
+  #steps { flex-basis: 100%; order: 1; }
+  #labels button:not(.active) { display: none; }
+}

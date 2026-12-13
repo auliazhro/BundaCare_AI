@@ -1,3 +1,5 @@
+import threading
+from concurrent.futures import Future
 from pathlib import Path
 
 import pandas as pd
@@ -5,6 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import app
+from src.simulation import run_with_events
 from src.state import FEATURES
 
 APP_PATH = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -107,3 +110,59 @@ def test_app_shows_invalid_data(offline_env):
     assert not at.exception
     assert any("Data tidak valid" in e.value for e in at.error)
     assert any("tinjauan manual" in w.value.lower() for w in at.warning)
+
+
+def test_chat_opens_after_screening_and_resets_on_a_new_one(offline_env):
+    at = AppTest.from_file(APP_PATH, default_timeout=120).run()
+    assert len(at.chat_input) == 0
+
+    at.button[0].click().run()
+    at.chat_input[0].set_value("kaki sering kram malam hari").run()
+
+    assert not at.exception
+    assert [m.name for m in at.chat_message] == ["user", "assistant"]
+    assert "Rekomendasi D.3" in at.chat_message[1].markdown[0].value
+
+    at.button[0].click().run()
+    assert len(at.chat_message) == 0
+
+
+def test_simulation_loads_only_when_switched_on(offline_env):
+    at = AppTest.from_file(APP_PATH, default_timeout=120).run()
+    assert len(at.get("component_instance")) == 0
+
+    at.toggle(key="show_simulation").set_value(True).run()
+    at.button[0].click().run()
+
+    assert not at.exception
+    assert len(at.get("component_instance")) == 1
+
+
+def test_click_during_screening_waits_for_the_same_job(offline_env):
+    """Streamlit drops the running script on any click; the next script must pick the job up."""
+    at = AppTest.from_file(APP_PATH, default_timeout=120).run()
+    job = Future()
+    at.session_state["screening_job"] = job  # what an abandoned script leaves behind
+    threading.Timer(0.5, lambda: job.set_result(run_with_events(VALID, False))).start()
+
+    at.toggle(key="show_simulation").set_value(True).run()
+
+    assert not at.exception
+    assert "screening_job" not in at.session_state
+    assert at.session_state["visit"]["run_id"] == 1
+    assert any("Jalur agen" in m.value for m in at.markdown)
+
+
+def test_failed_screening_is_reported_once_and_keeps_the_previous_result(offline_env):
+    at = AppTest.from_file(APP_PATH, default_timeout=120).run()
+    at.button[0].click().run()
+    job = Future()
+    job.set_exception(RuntimeError("model rusak"))
+    at.session_state["screening_job"] = job
+
+    at.run()
+    assert "model rusak" in at.exception[0].value
+
+    at.run()
+    assert not at.exception
+    assert at.session_state["visit"]["run_id"] == 1
