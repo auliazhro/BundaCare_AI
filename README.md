@@ -38,7 +38,7 @@ py -3.13 -m venv .venv
 pip install -r requirements.txt
 copy .env.example .env          # isi GROQ_API_KEY, GROQ_MODEL (dan LANGSMITH_* bila perlu)
 
-streamlit run app.py            # UI + chat + simulasi 3D: http://localhost:8501
+streamlit run app.py            # tampilan web: http://localhost:8501
 python -m src.chat_graph        # chatbot keluhan di terminal
 python main.py                  # demo 5 skenario di terminal
 langgraph dev                   # visualisasi graf di LangSmith Studio
@@ -52,7 +52,9 @@ Tanpa key Groq sistem tetap jalan: Agent 3 dan 5 memakai template saran yang ama
 | Folder | Isi |
 |---|---|
 | `src/` | state, graf, router, dan kode tiap agent |
-| `simulasi_puskesmas/` | komponen 3D untuk tab "Simulasi puskesmas" |
+| `frontend/` | gaya, maskot bergerak, dan diagram alur untuk `app.py` |
+| `alur_agent/` | komponen diagram agent yang bisa diklik |
+| `simulasi_puskesmas/` | komponen simulasi 3D di halaman "Cara kerja agent" |
 | `tests/` | pytest |
 | `scripts/` | `eda.py` (profil dataset), `train_model.py` (latih model Agent 2) |
 | `data/` · `models/` · `knowledge/` | dataset UCI · model terlatih · korpus pedoman untuk RAG |

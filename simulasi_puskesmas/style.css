@@ -1,54 +1,66 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap");
 :root {
-  --bg: #141013; --card: #1b1519; --line: #382530; --text: #f9eff2; --muted: #d6b8c2; --accent: #ff9cb0;
-  --tone: #f06e88;
+  --card: #ffffff; --line: #e8dce1; --text: #2b2026; --muted: #6b5a63; --accent: #9d2f55;
+  --tone: #9d2f55;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: transparent; color: var(--text); font: 14px/1.5 "Plus Jakarta Sans", system-ui, sans-serif; }
-#app { display: grid; grid-template: "stage panel" 540px "controls controls" auto / minmax(0, 1fr) 300px; gap: 12px; }
-[data-tone="merah"] { --tone: #f87171; }
-[data-tone="kuning"] { --tone: #fbbf24; }
-[data-tone="hijau"] { --tone: #4ade80; }
-[data-tone="oranye"] { --tone: #fb923c; }
+#app { display: grid; grid-template: "panel stage" minmax(0, 1fr) "controls stage" auto / 320px minmax(0, 1fr); gap: 12px 28px; height: 540px; }
+#app.asking { grid-template: "panel stage" minmax(0, 1fr) "ask stage" auto "controls stage" auto / 320px minmax(0, 1fr); }
+[data-tone="merah"] { --tone: #b42318; }
+[data-tone="kuning"] { --tone: #8a5a00; }
+[data-tone="hijau"] { --tone: #1e6b45; }
+[data-tone="oranye"] { --tone: #a3440b; }
 
-#stage { grid-area: stage; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(#33212b, #1d151a); }
+#stage { grid-area: stage; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #fbefea; }
 #canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
 #canvas:active { cursor: grabbing; }
 #labels button, #bubble { position: absolute; top: 0; left: 0; margin: 0; }
 #labels button {
-  padding: 2px 8px; border: 1px solid #ffffff2e; border-radius: 6px; background: #1b1519d9; color: var(--text);
+  padding: 2px 8px; border: 1px solid #cdbbc3; border-radius: 6px; background: #fffffff0; color: var(--text);
   font-family: inherit; font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; cursor: pointer;
 }
-#labels button.active { background: var(--tone); border-color: var(--tone); color: #1b1519; }
-#labels button.skipped { opacity: 0.55; }
+#labels button.active { background: var(--tone); border-color: var(--tone); color: #ffffff; z-index: 1; }
+#labels button.skipped { opacity: 0.6; }
 #bubble {
-  max-width: 230px; padding: 8px 12px; border-radius: 12px; background: #fffaf7; color: #2a2228;
-  font-size: 13px; line-height: 1.4; pointer-events: none; box-shadow: 0 6px 20px #0006;
+  max-width: 230px; padding: 8px 12px; border-radius: 12px; background: #2b2026; color: #ffffff; z-index: 2;
+  font-size: 13px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 14px #0003;
 }
 
-#panel { grid-area: panel; overflow-y: auto; scrollbar-color: #5a3f4c transparent; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+#panel { grid-area: panel; overflow-y: auto; scrollbar-color: #cdbbc3 transparent; padding: 8px 12px 0 0; }
 #panel p, #panel h2, #panel dl, #panel dd { margin: 0; }
 #agent { color: var(--tone); font-weight: 700; font-size: 13px; }
-#panel h2 { font-size: 18px; line-height: 1.3; text-wrap: balance; }
+#panel h2 { font-size: 20px; line-height: 1.35; text-wrap: balance; }
 #panel #speech { margin: 8px 0 12px; color: var(--muted); }
 #lines dt { margin-top: 10px; color: var(--accent); font-size: 12.5px; font-weight: 700; }
 #lines dd { font-size: 13.5px; overflow-wrap: anywhere; }
 
-#controls { grid-area: controls; display: flex; align-items: center; gap: 8px; padding-bottom: 2px; }
-#controls button { min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+#ask { grid-area: ask; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+#ask label { grid-column: 1 / -1; font-size: 13px; font-weight: 700; }
+#ask input, #ask button { min-height: 40px; border-radius: 10px; font: inherit; }
+#ask input { width: 100%; padding: 0 12px; border: 1px solid #cdbbc3; background: var(--card); color: var(--text); }
+#ask input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#ask button { padding: 0 14px; border: 0; background: var(--accent); color: #ffffff; font-weight: 600; cursor: pointer; }
+#ask button:disabled { opacity: 0.6; cursor: progress; }
+
+#sources { margin-top: 12px; padding: 10px 12px; border: 1px solid #b9d3ee; border-radius: 10px; background: #eaf2fb; color: #1f4e79; font-size: 12.5px; }
+#sources ul { margin: 4px 0 0; padding-left: 16px; overflow-wrap: anywhere; }
+
+#controls { grid-area: controls; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 2px; font-size: 13px; }
+#controls button { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 #controls button:hover:enabled { border-color: var(--accent); }
 #controls button:disabled { opacity: 0.4; cursor: default; }
-#controls #play { min-width: 84px; background: #c2415e; border-color: #c2415e; }
+#controls #play { min-width: 62px; background: var(--accent); border-color: var(--accent); color: #ffffff; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#steps { display: flex; flex: 1; gap: 4px; min-width: 0; }
+#steps { display: flex; flex: 1 1 100%; order: -1; gap: 4px; min-width: 0; }
 #controls #steps button { flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
-#steps button::before { content: ""; display: block; height: 6px; border-radius: 3px; background: #4a3541; }
-#steps button.done::before { background: #9c5468; }
+#steps button::before { content: ""; display: block; height: 6px; border-radius: 3px; background: #e8dce1; }
+#steps button.done::before { background: #cf9bb0; }
 #steps button.current::before { background: var(--accent); }
 
 @media (max-width: 760px) {
-  #app { grid-template: "stage" 380px "controls" auto "panel" auto / minmax(0, 1fr); }
-  #controls { flex-wrap: wrap; }
-  #steps { flex-basis: 100%; order: 1; }
+  #app { grid-template: "stage" 380px "controls" auto "panel" auto / minmax(0, 1fr); height: auto; }
+  #app.asking { grid-template: "stage" 380px "controls" auto "panel" auto "ask" auto / minmax(0, 1fr); }
   #labels button:not(.active) { display: none; }
 }

@@ -1,4 +1,6 @@
 import json
+import re
+from pathlib import Path
 
 import pytest
 
@@ -23,21 +25,25 @@ def scenes_for(raw):
 
 
 @pytest.mark.parametrize(
-    ("risk", "tone", "ambulance"),
-    [("high risk", "merah", True), ("mid risk", "kuning", False), ("low risk", "hijau", False)],
+    ("risk", "tone", "last"),
+    [("high risk", "merah", ["ambulans", "perjalanan"]),
+     ("mid risk", "kuning", ["konsultasi"]),
+     ("low risk", "hijau", ["konsultasi"])],
 )
-def test_each_risk_level_gets_its_own_triage_colour(monkeypatch, risk, tone, ambulance):
+def test_each_risk_level_gets_its_own_triage_colour(monkeypatch, risk, tone, last):
     force_model(monkeypatch, risk)
 
     _, scenes = scenes_for(VALID)
 
     assert [s["place"] for s in scenes] == [
         "pintu", "screening", "classifier", "triase", "retriever",
-        "clinical_advisor", "safety_check", "report", "konsultasi",
+        "clinical_advisor", "safety_check", "report", *last,
     ]
     by_place = {s["place"]: s for s in scenes}
     assert by_place["triase"]["tone"] == by_place["report"]["tone"] == tone
-    assert by_place["report"]["ambulance"] is ambulance
+    assert by_place["report"]["ambulance"] is None  # the data is finished before anyone leaves
+    if risk == "high risk":
+        assert [s["ambulance"] for s in scenes[-2:]] == ["datang", "berangkat"]
     assert by_place["clinical_advisor"]["active"] == ["clinical_advisor", "nutrition_advisor"]
     json.dumps(scenes)  # must cross to the browser as plain JSON
 
@@ -106,9 +112,20 @@ def test_consultation_scene_shows_the_latest_chat_answer():
 
 def test_danger_sign_in_chat_is_shown_as_an_emergency():
     messages = [{"role": "user", "content": "saya perdarahan"},
-                {"role": "assistant", "content": "**Perdarahan** tanda bahaya.\n\n_Sumber: Buku KIA_"}]
+                {"role": "assistant", "content": "**Perdarahan** tanda bahaya.\n\n_Sumber: Buku KIA; WHO_"}]
 
     last = build_scenes({"raw_vitals": VALID}, [], messages)[-1]
 
-    assert last["tone"] == "merah" and last["ambulance"] is True
-    assert last["lines"][1][1] == "Perdarahan tanda bahaya. Sumber: Buku KIA"
+    assert last["tone"] == "merah" and last["ambulance"] == "datang"
+    assert last["lines"][1][1] == "Perdarahan tanda bahaya."
+    assert last["sources"] == ["Buku KIA", "WHO"]  # shown apart from the answer
+
+
+def test_every_place_the_mother_goes_exists_in_the_3d_room():
+    world = (Path(__file__).parent.parent / "simulasi_puskesmas" / "world.js").read_text(encoding="utf-8")
+    spots = set(re.findall(r"(\w+): \[", re.search(r"const SPOTS = \{(.+?)\};", world).group(1)))
+    chat = [{"role": "user", "content": "kaki sering kram"}, {"role": "assistant", "content": "Istirahat."}]
+
+    for raw in (VALID, {**VALID, "SystolicBP": 170, "DiastolicBP": 110, "BS": 15}):
+        result, events = run_with_events(raw, use_llm=False)
+        assert {scene["patient"] for scene in build_scenes(result, events, chat)} <= spots

@@ -3,9 +3,13 @@
   "use strict";
 
   const AISLE_Z = 2.4; // everyone walks along this corridor, so nobody crosses a desk
+  const STAFF_AISLE_Z = -5.3; // behind the counter, in front of the back desks
+  const GATE_X = 2.4;         // opening in the counter
   const WALK_SPEED = 5.2;
-  const FILE_SPEED = 7;
+  const COURIER_SPEED = 8;
   const AMBULANCE_SPEED = 9;
+  const AMBULANCE_STOP = 4.8;
+  const AMBULANCE_GONE = 30;
 
   const TONES = { merah: 0xe5484d, kuning: 0xf2b134, hijau: 0x3fa66b, oranye: 0xf0803c, netral: 0xe05672 };
   const COLORS = {
@@ -26,8 +30,9 @@
     nutrition_advisor: { label: "Poli gizi",       desk: [4.6, -7],    staff: { coat: COLORS.leaf } },
     safety_check:      { label: "Verifikasi",      desk: [9.8, -7],    staff: { coat: COLORS.navy, hijab: COLORS.plum } },
   };
-  const SPOTS = { pintu: [-13, AISLE_Z], tunggu: [-1.2, 5.1] };
-  Object.keys(STATIONS).forEach((key) => { if (STATIONS[key].spot) SPOTS[key] = STATIONS[key].spot; });
+  const SPOTS = { pintu: [-13, AISLE_Z], tunggu: [-0.6, 6.15], konsultasi: [10.4, 6.45], ambulans: [2.2, 10.1] };
+  const COURIER_HOMES = [[-2.4, 3.6], [3.6, 3.4]];
+  const courierSpot = (key) => STATIONS[key].spot || [STATIONS[key].desk[0] - 0.4, STAFF_AISLE_Z];
 
   const materials = new Map();
   function material(color) {
@@ -137,8 +142,10 @@
     box(scene, 0.3, 0.35, 19, COLORS.trim, -14, 3.5, -0.7);
     box(scene, 28, 0.35, 0.3, COLORS.trim, 0, 3.5, -10.1);
     // Low divider between the public side and the staff side.
-    box(scene, 22.4, 0.85, 0.16, COLORS.band, -2, 0.43, -4.1);
-    box(scene, 22.4, 0.1, 0.26, COLORS.wood, -2, 0.9, -4.1);
+    [[-13.2, GATE_X - 0.9], [GATE_X + 0.9, 9.2]].forEach(([from, to]) => {
+      box(scene, to - from, 0.85, 0.16, COLORS.band, (from + to) / 2, 0.43, -4.1);
+      box(scene, to - from, 0.1, 0.26, COLORS.wood, (from + to) / 2, 0.9, -4.1);
+    });
 
     const sign = painted(1024, 160, (g, w, h) => {
       g.fillStyle = "#3D6F62";
@@ -264,18 +271,30 @@
     scene.add(mother);
     const ambulance = buildAmbulance(scene);
 
-    // Two folders, because both advisors can hold the case at the same time.
+    // The mother stays seated until the consultation: two couriers walk instead, one folder each,
+    // because both advisors can hold the case at the same time.
+    const walker = (figure, x, z, speed) => {
+      figure.position.set(x, 0, z);
+      return { figure, speed, path: [] };
+    };
+    const patient = walker(mother, ...SPOTS.pintu, WALK_SPEED);
+    const couriers = COURIER_HOMES.map(([x, z], i) => {
+      const figure = person({ coat: 0x4aa3a2, hijab: i ? COLORS.navy : COLORS.white });
+      scene.add(figure);
+      return walker(figure, x, z, COURIER_SPEED);
+    });
+    const walkers = [patient, ...couriers];
     const folders = [0, 1].map(() => {
       const folder = new THREE.Group();
       box(folder, 0.75, 0.1, 0.55, 0xf2b134, 0, 0, 0);
       box(folder, 0.62, 0.04, 0.44, COLORS.white, 0, 0.07, 0);
       folder.visible = false;
       scene.add(folder);
-      return { folder, target: new THREE.Vector3() };
+      return { folder, desk: null };
     });
 
-    let path = [];
-    let wantsAmbulance = false;
+    let ambulanceMode = null; // null, "datang" or "berangkat"
+    let seated = false;
     let activeKeys = [];
 
     const folderHome = (key) => new THREE.Vector3(STATIONS[key].desk[0] + 0.55, 1.14, STATIONS[key].desk[1] + 0.2);
@@ -289,10 +308,10 @@
     }
 
     function placeCamera() {
-      const distance = (camera.aspect > 1.5 ? 41 : 41 * (1.5 / camera.aspect)) / view.zoom;
+      const distance = (camera.aspect > 1.5 ? 45 : 45 * (1.5 / camera.aspect)) / view.zoom;
       const flat = Math.sin(view.phi) * distance;
       camera.position.set(Math.sin(view.theta) * flat, Math.cos(view.phi) * distance, Math.cos(view.theta) * flat);
-      camera.lookAt(0, 0, 1);
+      camera.lookAt(0, 0, 1.4);
       camera.updateProjectionMatrix();
     }
 
@@ -316,70 +335,97 @@
         }
       });
 
-      const [x, z] = SPOTS[step ? step.patient : "pintu"];
-      const here = mother.position;
-      const side = step && step.patient === "konsultasi" ? 8.3 : x; // around the consultation desk, not through it
-      path = Math.hypot(here.x - x, here.z - z) < 0.05 ? [] : [[here.x, AISLE_Z], [side, AISLE_Z], [side, z], [x, z]];
+      const patientAt = step ? step.patient : "pintu";
+      const inside = patientAt !== "ambulans" || !step.boarded;
+      seated = patientAt === "tunggu" || patientAt === "konsultasi";
+      const startX = patient.figure.position.x;
+      const routes = {
+        ambulans: [[startX, 5.1], [3.1, 5.1], [3.1, 9.4]],
+        konsultasi: [[startX, AISLE_Z], [8.4, AISLE_Z], [8.4, 5.6], [10.4, 5.6]], // past the desk, not through it
+      };
+      send(patient, SPOTS[patientAt], instant, routes[patientAt] || [[startX, AISLE_Z], [SPOTS[patientAt][0], AISLE_Z]]);
+      mother.visible = inside;
 
       const files = step ? step.files : [];
-      folders.forEach((item, i) => {
-        if (!files.length) { item.folder.visible = false; return; }
-        const wasHidden = !item.folder.visible;
-        item.target.copy(folderHome(files[i] || files[0]));
-        if (wasHidden) item.folder.position.copy(instant ? item.target : folderHome("triase"));
-        item.folder.visible = true;
+      couriers.forEach((courier, i) => {
+        const key = files[i];
+        const goal = key ? courierSpot(key) : COURIER_HOMES[i];
+        send(courier, goal, instant, courierRoute(courier.figure.position, goal));
+        folders[i].desk = key || null;
+        folders[i].folder.visible = Boolean(key);
       });
 
-      wantsAmbulance = Boolean(step && step.ambulance);
-      if (wantsAmbulance && !ambulance.car.visible) {
-        ambulance.car.position.x = -24;
-        ambulance.car.visible = true;
-      } else if (!wantsAmbulance) {
-        ambulance.car.visible = false;
-      }
+      const before = ambulanceMode;
+      ambulanceMode = step ? step.ambulance : null;
+      ambulance.car.visible = Boolean(ambulanceMode);
+      if (ambulanceMode === "datang" && (before !== "datang" || instant)) ambulance.car.position.x = instant ? AMBULANCE_STOP : -24;
+      if (ambulanceMode === "berangkat" && (before === null || instant)) ambulance.car.position.x = AMBULANCE_GONE;
+    }
+
+    function send(who, goal, instant, via) {
+      const here = who.figure.position;
       if (instant) {
-        path = [];
-        mother.position.set(x, 0, z);
-        folders.forEach((item) => item.folder.position.copy(item.target));
-        if (wantsAmbulance) ambulance.car.position.x = 4.8;
+        who.path = [];
+        here.set(goal[0], 0, goal[1]);
+      } else {
+        who.path = Math.hypot(here.x - goal[0], here.z - goal[1]) < 0.05 ? [] : [...via, goal];
       }
     }
 
-    function walk(dt) {
-      let left = WALK_SPEED * dt;
+    /* Through the gate when the courier changes sides of the counter. */
+    function courierRoute(here, [x, z]) {
+      const aisle = (depth) => (depth < -4 ? STAFF_AISLE_Z : AISLE_Z);
+      const from = aisle(here.z);
+      const to = aisle(z);
+      const gate = from === to ? [] : [[GATE_X, from], [GATE_X, to]];
+      return [[here.x, from], ...gate, [x, to]];
+    }
+
+    function walk({ figure, speed, path }, dt) {
+      let left = speed * dt;
       while (path.length && left > 0) {
         const [x, z] = path[0];
-        const dx = x - mother.position.x;
-        const dz = z - mother.position.z;
+        const dx = x - figure.position.x;
+        const dz = z - figure.position.z;
         const distance = Math.hypot(dx, dz);
-        if (distance > 0.01) mother.rotation.y = Math.atan2(dx, dz);
+        if (distance > 0.01) figure.rotation.y = Math.atan2(dx, dz);
         if (distance <= left) {
-          mother.position.set(x, 0, z);
+          figure.position.set(x, 0, z);
           path.shift();
           left -= distance;
         } else {
-          mother.position.x += (dx / distance) * left;
-          mother.position.z += (dz / distance) * left;
+          figure.position.x += (dx / distance) * left;
+          figure.position.z += (dz / distance) * left;
           left = 0;
         }
       }
+      figure.userData.phase += dt * 10;
+      swing(figure, path.length && dt > 0 ? 0.55 : 0);
     }
 
     /* dt drives movement (0 while paused); time drives small idle motion. */
     function update(dt, time, calm) {
-      walk(dt);
-      const walking = path.length > 0 && dt > 0;
-      mother.userData.phase += dt * 10;
-      swing(mother, walking ? 0.55 : 0);
-      if (!path.length) mother.rotation.y = mother.position.z > 5 && mother.position.x < 5 ? 0 : Math.PI;
-
-      folders.forEach(({ folder, target }) => {
-        const gap = target.distanceTo(folder.position);
-        if (gap < 0.02) return;
-        folder.position.lerp(target, Math.min(1, (FILE_SPEED * dt) / gap));
+      walkers.forEach((who) => walk(who, dt));
+      if (!patient.path.length) {
+        mother.rotation.y = Math.PI;
+        if (seated) mother.userData.legs.forEach((leg) => { leg.rotation.x = -1.45; });
+      }
+      couriers.forEach((courier, i) => {
+        const { figure } = courier;
+        const { folder, desk } = folders[i];
+        const arrived = !courier.path.length;
+        if (arrived) figure.rotation.y = Math.PI;
+        if (!desk) return;
+        if (arrived) {
+          folder.position.copy(folderHome(desk));
+        } else { // carried in front of the chest
+          figure.userData.arms.forEach((arm) => { arm.rotation.x = -1.1; });
+          folder.position.set(Math.sin(figure.rotation.y) * 0.55, 1.2, Math.cos(figure.rotation.y) * 0.55).add(figure.position);
+        }
       });
-      if (wantsAmbulance) {
-        ambulance.car.position.x = Math.min(4.8, ambulance.car.position.x + AMBULANCE_SPEED * dt);
+      if (ambulanceMode) {
+        const goal = ambulanceMode === "datang" ? AMBULANCE_STOP : AMBULANCE_GONE;
+        ambulance.car.position.x = Math.min(goal, ambulance.car.position.x + AMBULANCE_SPEED * dt);
         ambulance.siren.emissiveIntensity = calm ? 1 : 0.6 + Math.sin(time * 5) * 0.6;
       }
       Object.entries(stations).forEach(([key, { worker }]) => {
@@ -390,15 +436,18 @@
     }
 
     const isSettled = () =>
-      path.length === 0 && folders.every(({ folder, target }) => !folder.visible || folder.position.distanceTo(target) < 0.05);
+      walkers.every(({ path }) => path.length === 0) && (ambulanceMode !== "datang" || ambulance.car.position.x >= AMBULANCE_STOP);
 
     function project(point) {
       const { clientWidth: w, clientHeight: h } = canvas.parentElement;
       const p = point.clone().project(camera);
       return [(p.x * 0.5 + 0.5) * w, (-p.y * 0.5 + 0.5) * h];
     }
-    const headOf = (key) =>
-      project(stations[key] ? stations[key].head : mother.position.clone().add(new THREE.Vector3(0, 2.3, 0)));
+    function headOf(key) {
+      if (stations[key]) return project(stations[key].head);
+      const above = key === "ambulans" ? ambulance.car.position : mother.position;
+      return project(above.clone().add(new THREE.Vector3(0, 2.6, 0)));
+    }
 
     const raycaster = new THREE.Raycaster();
     function stationAt(x, y) {

@@ -1,7 +1,11 @@
 [theme]
-base = "dark"
-primaryColor = "#F06E88"
-backgroundColor = "#141013"
-secondaryBackgroundColor = "#1F181D"
-textColor = "#F9EFF2"
-font = "sans serif"
+base = "light"
+primaryColor = "#9D2F55"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F8F1F4"
+textColor = "#2B2026"
+borderColor = "#CDBBC3"
+font = "Plus Jakarta Sans:https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap, sans-serif"
+
+[client]
+toolbarMode = "viewer"

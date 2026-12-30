@@ -1,0 +1,34 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap");
+:root { --brand: #9d2f55; --line: #cdbbc3; --muted: #6b5a63; --ink: #2b2026; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); font: 16px/1.5 "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif; }
+#diagram { overflow-x: auto; }
+svg { display: block; width: 100%; min-width: 860px; height: auto; }
+text { fill: var(--muted); font-size: 11.5px; text-anchor: middle; }
+text.name { font-size: 12px; font-weight: 700; }
+text.note { font-size: 12px; text-anchor: start; }
+.group { fill: none; stroke: var(--line); stroke-dasharray: 5 5; }
+.edge { fill: none; stroke: #d3c2ca; stroke-width: 1.5; }
+.edge.on { stroke: var(--brand); stroke-width: 2.5; }
+.node rect { fill: #fff; stroke: var(--line); stroke-width: 1.5; }
+.node.on { cursor: pointer; outline: none; }
+.node.on rect { fill: var(--brand); stroke: var(--brand); }
+.node.on text { fill: #fff; }
+.node.red rect { fill: #b42318; stroke: #b42318; }
+.node.yellow rect { fill: #8a5a00; stroke: #8a5a00; }
+.node.green rect { fill: #1e6b45; stroke: #1e6b45; }
+.node.orange rect { fill: #a3440b; stroke: #a3440b; }
+.node.on:hover rect { filter: brightness(1.15); }
+.node.picked rect, .node.on:focus-visible rect { stroke: var(--ink); stroke-width: 3; }
+
+/* The route lights up in the order the agents ran. */
+.node.on, .edge.on { animation: light 0.35s ease-out both; animation-delay: calc(var(--i) * 0.28s); }
+@keyframes light { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .node.on, .edge.on { animation: none; } }
+
+#detail { margin-top: 12px; padding: 20px 24px; border-radius: 16px; background: #f8f1f4; }
+#detail h2, #detail p, #detail dl, #detail dd { margin: 0; }
+#detail h2 { font-size: 18px; line-height: 1.45; }
+#lines:not(:empty) { margin-top: 12px; }
+#lines dt { margin-top: 10px; font-weight: 700; color: var(--brand); }
+#lines dd { overflow-wrap: anywhere; }
