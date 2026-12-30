@@ -6,14 +6,15 @@
   const DWELL_PER_CHAR = 0.03;
   const SPEEDS = [1, 2, 0.5];
   const DRAG_THRESHOLD = 5;
+  const ASK_PLACES = ["konsultasi", "perjalanan"]; // where the mother can type a complaint
   const EMPTY = {
     agent: "Belum ada pasien", title: "Puskesmas siap", tone: "netral", lines: [],
-    speech: "Isi form di tab Pasien tunggal lalu jalankan skrining. Perjalanan Ibu akan diputar di sini.",
+    speech: "Isi data pemeriksaan lalu jalankan skrining. Perjalanan Ibu akan diputar di sini.",
   };
 
   const $ = (id) => document.getElementById(id);
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const state = { runId: null, scenes: [], index: 0, playing: false, waited: 0, speed: 1 };
+  const state = { runId: null, scenes: [], index: 0, playing: false, waited: 0, speed: 1, asked: null };
   const labels = {};
   let world = null;
 
@@ -33,7 +34,25 @@
       detail.textContent = text;
       return [term, detail];
     }));
+    const sources = info.sources || [];
+    $("sources").hidden = sources.length === 0;
+    $("sources").querySelector("ul").replaceChildren(...sources.map((source) => {
+      const item = document.createElement("li");
+      item.textContent = source;
+      return item;
+    }));
     $("panel").scrollTop = 0;
+  }
+
+  function showAsk(step) {
+    const open = Boolean(step && ASK_PLACES.includes(step.place));
+    $("ask").hidden = !open;
+    $("app").classList.toggle("asking", open);
+  }
+
+  function setBusy(busy) {
+    $("send").disabled = $("question").readOnly = busy;
+    $("send").textContent = busy ? "Menjawab..." : "Tanya";
   }
 
   function setPlaying(playing) {
@@ -46,6 +65,7 @@
     state.index = index;
     state.waited = 0;
     showPanel(step || EMPTY);
+    showAsk(step);
     if (world) world.setScene(step, instant || calm);
     $("bubble").hidden = true; // comes back once everyone has arrived
     $("bubble").textContent = step ? step.speech : "";
@@ -82,7 +102,13 @@
     });
   }
 
-  function load({ scenes, run_id: runId }) {
+  function load({ scenes, run_id: runId, answered, max_chars: maxChars }) {
+    $("question").maxLength = maxChars;
+    if (state.asked && answered === state.asked) { // the answer is in these scenes
+      state.asked = null;
+      $("question").value = "";
+      setBusy(false);
+    }
     const isSameRun = runId === state.runId;
     if (isSameRun && JSON.stringify(scenes) === JSON.stringify(state.scenes)) return; // plain Streamlit rerun
     state.runId = runId;
@@ -110,10 +136,8 @@
     const step = state.scenes[state.index];
     bubble.hidden = !step || !world.isSettled();
     if (bubble.hidden) return;
-    const [x, y] = world.headOf(step.place);
-    const left = Math.max(8, Math.min(w - bubble.offsetWidth - 8, x - bubble.offsetWidth / 2));
-    const top = y - bubble.offsetHeight - 18;
-    bubble.style.transform = `translate(${left}px, ${Math.max(8, top)}px)`;
+    // One quiet spot at the lower left, so the words never cover the desks or their labels.
+    bubble.style.transform = `translate(${Math.round(w * 0.05)}px, ${$("stage").clientHeight - bubble.offsetHeight - 24}px)`;
   }
 
   function advance(dt) {
@@ -194,6 +218,14 @@
     if (start && atEnd) goTo(0, true);
     else showPanel(state.scenes[state.index]); // the panel may still show a skipped station
     setPlaying(start);
+  });
+  $("ask").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = $("question").value.trim();
+    if (!text || state.asked) return;
+    state.asked = `${Date.now()}-${Math.random()}`; // Streamlit repeats the value, the id makes it count once
+    setBusy(true);
+    send("streamlit:setComponentValue", { value: { id: state.asked, text }, dataType: "json" });
   });
   $("speed").addEventListener("click", () => {
     state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];

@@ -104,7 +104,7 @@ def screening_scene(update: dict) -> dict:
     lines = [(VITAL_NAMES.get(key, key), message) for key, message in errors.items()]
     lines += [(f"Catatan {VITAL_NAMES.get(key, key).lower()}", message) for key, message in warnings.items()]
     return scene("screening", "Pemeriksaan data tanda vital", speech, agent="Agent 1", lines=lines,
-                 tone=tone, patient="screening")
+                 tone=tone, files=["screening"])
 
 
 def classifier_scene(update: dict) -> dict:
@@ -115,14 +115,14 @@ def classifier_scene(update: dict) -> dict:
     tone = {"high risk": "merah", "mid risk": "kuning", "low risk": "hijau"}.get(risk, "oranye")
     speech = f"Hasil model: {risk}, keyakinan {sure}." if risk else "Model belum bisa memberi hasil."
     return scene("classifier", "Analisis tingkat risiko", speech, agent="Agent 2", lines=lines,
-                 tone=tone, patient="classifier")
+                 tone=tone, files=["classifier"])
 
 
 def triage_scene(node: str, update: dict) -> dict:
     tone, title, speech = TRIAGE[node]
     detail = update.get("alert_message") or update.get("review_reason")
     return scene("triase", title, speech, agent="Triase", lines=[("Keterangan", detail)] if detail else [],
-                 tone=tone, patient="triase")
+                 tone=tone, files=["triase"])
 
 
 def retriever_scene(update: dict) -> dict:
@@ -170,29 +170,50 @@ def report_scene(report: dict) -> dict:
     lines += [("Keterangan", reason)] if reason else []
     return scene("report", "Hasil diserahkan ke Ibu", f"Ini hasilnya, Bu: {title.lower()}.",
                  agent="Laporan akhir", lines=lines, tone=PATHWAY_TONES.get(pathway, "netral"),
-                 patient="report", files=["report"])
+                 files=["report"])
+
+
+def ambulance_scenes() -> list[dict]:
+    """Ending of an emergency: the result is ready, so the mother goes from the waiting room to the ER."""
+    return [
+        scene("ambulans", "Ibu diantar ke ambulans", "Hasilnya sudah siap, Bu. Mari naik ambulans.",
+              agent="Rujukan segera", tone="merah", patient="ambulans", active=["report"], files=["report"],
+              lines=[("Keterangan", "Semua agent sudah selesai. Ibu dirujuk dengan membawa hasil skriningnya.")]),
+        scene("perjalanan", "Ibu dibawa ke UGD", "Ibu dalam perjalanan ke UGD.",
+              agent="Rujukan segera", tone="merah", patient="ambulans",
+              lines=[("Tujuan", "UGD atau rumah sakit terdekat, supaya segera ditangani tenaga kesehatan.")]),
+    ]
+
+
+def split_sources(answer: str) -> tuple[str, list[str]]:
+    """Agent 7 ends an answer with "_Sumber: A; B_"; the screens show those apart from the answer."""
+    body, found, tail = answer.rpartition("\n\n_Sumber: ")
+    if not found or not tail.rstrip().endswith("_"):
+        return answer, []
+    return body, tail.rstrip()[:-1].split("; ")
 
 
 def chat_scene(messages: list[dict], emergency: bool) -> dict:
     answers = [m["content"] for m in messages if m["role"] == "assistant"]
     questions = [m["content"] for m in messages if m["role"] == "user"]
     if not (questions and answers):
-        agent, lines, danger = "Agent 7 siap", [], False
+        agent, lines, sources, danger = "Agent 7 siap", [], [], False
     else:
         agent, danger = "Agent 7", find_emergency_sign(questions[-1]) is not None
-        plain = re.sub(r"\*\*|(?<!\w)_|_(?!\w)", "", answers[-1])  # the panel shows text, not Markdown
+        body, sources = split_sources(answers[-1])
+        plain = re.sub(r"\*\*|(?<!\w)_|_(?!\w)", "", body)  # the panel shows text, not Markdown
         lines = [("Keluhan Ibu", questions[-1]), ("Jawaban", plain)]
     if danger:
         speech = "Itu tanda bahaya, Bu. Segera ke IGD atau rumah sakit terdekat."
+    elif lines and emergency:
+        speech = "Ibu bertanya dalam perjalanan. Ini jawabannya."
     elif lines:
         speech = "Ini jawaban untuk keluhan Ibu."
-    elif emergency:
-        speech = "Rujukan Ibu tetap didahulukan. Ada keluhan lain yang dirasakan?"
     else:
-        speech = "Ada keluhan lain, Bu? Silakan tulis di chat."
+        speech = "Ada keluhan lain, Bu? Silakan tulis keluhannya."
     return {**scene("konsultasi", "Ruang konsultasi", speech, agent=agent, lines=lines,
                     tone="merah" if danger else "netral", patient="konsultasi"),
-            "ambulance": emergency or danger}
+            "ambulance": danger, "sources": sources}
 
 
 def build_scenes(result: dict, events: list[dict], messages: list[dict] = ()) -> list[dict]:
@@ -225,7 +246,18 @@ def build_scenes(result: dict, events: list[dict], messages: list[dict] = ()) ->
                                 tone="oranye", files=["safety_check"]))
         elif node == "report":
             scenes.append(report_scene(update.get("final_report") or {}))
-    emergency = (result.get("final_report") or {}).get("care_pathway") == "rujukan_segera"
+    chat = list(messages)
+    emergency = any(event["node"] == "emergency" for event in events)
+    if emergency:
+        scenes += ambulance_scenes()
+    if chat or not emergency:
+        scenes.append(chat_scene(chat, emergency))
+    left = False
     for item in scenes:
-        item["ambulance"] = emergency and item["place"] == "report"
-    return [*scenes, chat_scene(list(messages), emergency)]
+        called = item["place"] == "ambulans" or item.get("ambulance")  # a danger sign in the chat also calls it
+        item["ambulance"] = "berangkat" if left else "datang" if called else None
+        if left:
+            item["patient"] = "ambulans"
+        item["boarded"] = left
+        left = left or item["place"] == "ambulans"
+    return scenes

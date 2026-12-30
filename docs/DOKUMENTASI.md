@@ -63,13 +63,15 @@ Perubahan kontrak bersama (`src/state.py`, nama node) disepakati bertiga sebelum
 
 ```text
 BundaCare_AI/
-├── app.py                  # UI Streamlit (pasien tunggal + chat, batch CSV, simulasi)
+├── app.py                  # UI Streamlit bertahap (sambutan, peran, isi data, hasil + chat, cara kerja agent, CSV)
 ├── main.py                 # demo CLI: 5 skenario jalur
 ├── langgraph.json          # entry LangSmith Studio (graph: bundacare)
 ├── requirements.txt        # Python 3.13
 ├── .env.example            # GROQ_* dan LANGSMITH_*
 ├── .streamlit/config.toml  # tema UI
-├── simulasi_puskesmas/     # komponen 3D (Three.js lokal) untuk tab simulasi
+├── frontend/               # CSS, maskot bergerak, dan penggambar diagram alur
+├── alur_agent/             # komponen diagram agent yang bisa diklik
+├── simulasi_puskesmas/     # komponen 3D (Three.js lokal) di halaman cara kerja agent
 ├── data/                   # dataset UCI (CSV)
 ├── knowledge/              # korpus pedoman untuk Agent 4 (jangan digabung: dibaca per file)
 ├── models/                 # model.pkl + metrics.json (hasil scripts/train_model.py)
@@ -250,12 +252,14 @@ flowchart TD
 - **jawab**: Groq menjawab hanya dari potongan pedoman + riwayat 6 pesan + hasil skrining; `relevan=false` → jawaban "belum tercakup pedoman". Tanpa Groq → kutip pedoman teratas.
 - **cek_jawaban**: aturan Agent 6 (obat/dosis, diagnosis, angka karangan). Gagal → revisi 1x → masih gagal → template.
 
-Di Streamlit, chat muncul di bawah hasil skrining pada tab "Pasien tunggal". `app.py` menyimpan percakapan di `session_state["visit"]` dan mengirim seluruhnya setiap giliran, jadi tidak memakai checkpointer. Skrining baru memulai percakapan baru.
+Di Streamlit, chat muncul di bawah hasil skrining pada halaman hasil. `app.py` menyimpan percakapan di `session_state["visit"]` dan mengirim seluruhnya setiap giliran, jadi tidak memakai checkpointer. Skrining baru memulai percakapan baru.
 
 Coba di terminal (tanpa hasil skrining): `python -m src.chat_graph`.
 
 ### 6.9 Simulasi puskesmas (`src/simulation.py`, `simulasi_puskesmas/`)
-Tab opsional "Simulasi puskesmas" memutar ulang perjalanan pasien terakhir dalam ruang 3D. Tampilan utama (form, hasil, batch CSV) tidak berubah, dan 3D hanya dimuat setelah sakelar "Tampilkan simulasi 3D" dinyalakan.
+Halaman "Cara kerja agent" punya diagram alur yang bisa diklik (`alur_agent/`) dan simulasi 3D yang memutar ulang pemeriksaan terakhir. Ibu duduk menunggu, sedangkan petugas yang mengantar berkas antar-loket. Setelah hasil keluar, ibu pindah sekali ke ruang konsultasi (Agent 7). Di langkah itu ada kotak keluhan yang dijawab graf chat yang sama dengan halaman hasil.
+
+Untuk kasus `emergency`, semua agent menyelesaikan datanya dulu sampai loket hasil, lalu ibu naik ambulans dan dibawa ke UGD. Adegan ambulans hanya di simulasi. Urutan node di graf tidak berubah.
 
 | Tempat | Node |
 |---|---|
@@ -266,7 +270,8 @@ Tab opsional "Simulasi puskesmas" memutar ulang perjalanan pasien terakhir dalam
 | Rak pedoman | `retriever` |
 | Poli KIA dan Poli gizi | `clinical_advisor` dan `nutrition_advisor` (bersamaan) |
 | Verifikasi | `safety_check`, `fallback` |
-| Loket hasil (ambulans jika `rujukan_segera`) | `report` |
+| Loket hasil | `report` |
+| Ambulans ke UGD | setelah `report` jika jalurnya `emergency`, atau tanda bahaya di chat |
 | Konsultasi | percakapan terakhir dengan Agent 7 |
 
 - `run_with_events` menjalankan graf sekali dengan `graph.stream` dan mencatat output tiap node sesuai urutan. Revisi terlihat sebagai adegan tersendiri.

@@ -18,7 +18,13 @@
     <h2 id="title"></h2>
     <p id="speech"></p>
     <dl id="lines"></dl>
+    <div id="sources" hidden><b>Sumber pedoman</b><ul></ul></div>
   </aside>
+  <form id="ask" hidden>
+    <label for="question">Ada keluhan lain? Tanya Agent 7</label>
+    <input id="question" type="text" autocomplete="off" placeholder="Contoh: kaki sering kram">
+    <button id="send" type="submit">Tanya</button>
+  </form>
   <nav id="controls" aria-label="Kontrol simulasi">
     <button id="prev" type="button">Sebelumnya</button>
     <button id="play" type="button">Putar</button>
